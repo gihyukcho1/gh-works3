@@ -1,0 +1,10 @@
+Package: fx5u-sim
+Version: 0.1.1
+Section: utils
+Priority: optional
+Architecture: all
+Maintainer: FX5U Simulator Project <fx5u-sim@localhost>
+Depends: python3 (>= 3.11), python3-gi, gir1.2-gtk-4.0 (>= 4.10), gir1.2-gtksource-5
+Description: Standalone offline FX5U Structured Text simulator
+ Run an ST program one scan at a time, view virtual devices and inspect
+ ideal positioning trajectories. Serves SLMP on IPv4 loopback only.

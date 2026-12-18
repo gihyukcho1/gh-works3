@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=GX Monitor
+Comment=Edit ST and monitor FX5U devices with confirmed D/M changes
+Comment[ko]=FX5U ST 편집과 오프라인 빌드, 디바이스 모니터링 및 D·M 값 변경
+Exec=gx-monitor
+Icon=network-wired
+Terminal=false
+Categories=Utility;

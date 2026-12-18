@@ -1,0 +1,98 @@
+------------------------------------------------------------------------------------------------------
+ GX Works3 Installation Instructions with the antivirus software or the security software used
+------------------------------------------------------------------------------------------------------
+
+When using the antivirus software or the security software of the other companies below, the 
+installation of GX Works3 may not be successfully completed.
+
+ -Trend Micro Business Security (manufactured by Trend Micro Incorporated.)
+ -Virus Security ZERO (manufactured by SOURCENEXT CORPORATION)
+
+Install GX Works3 in accordance with the following procedures for proper installation.
+
+[Cautions]
+Temporarily disabling or uninstalling the security software increases the risk of virus infection on 
+the personal computer. Make sure to consult the network administrator, and then perform the following
+corrective actions.
+
+1. With Trend Micro Business Security (manufactured by Trend Micro Incorporated.)
+  Install GX Works3 in accordance with the following procedures only when installing it from 
+  the CD-ROM.
+  When installing GX Works3 from the DVD-ROM, the following procedures are unnecessary.
+
+  (1) When Trend Micro Business Security can be disabled
+    -Install procedures
+     1) Disable Trend Micro Business Security.
+     2) Restart the personal computer.
+     3) Insert CD-ROM (Disc 1) of GX Works3 and install GX Works3.
+     4) After the installation of GX Works3, restart the security software as necessary.
+
+  (2) When Trend Micro Business Security cannot be disabled
+    a)Install each software of GX Works3 individually
+      -Install procedures
+       1) Insert CD-ROM disc of GX Works3.
+       2) Double-click "setup.exe" in each software folder, and install each software separately.
+
+          +-----------------------------+------------------------------------------------+
+          | Software                    | "setup.exe" storage location                   |
+          |                             +----------------+-------------------------------+
+          |                             | Disc (*1)      | Folder                        |
+          +-----------------------------+----------------+-------------------------------+
+          | GX Works3                   | Disc1          | GXW3 folder                   |
+          +-----------------------------+----------------+-------------------------------+
+          | GX Works2                   | Disc2          | GXW2 folder                   |
+          +-----------------------------+                +-------------------------------+
+          | GX Developer                |                | GXD1 folder                   |
+          +-----------------------------+----------------+-------------------------------+
+           (*1):Replace CD-ROM discs after Windows Explorer is ended or while the CD-ROM drive is 
+                deselected in Windows Explorer.
+
+
+    b)To resolve the problem that the driver used for Trend Micro Business Security conflicts with that
+      used for the external storage media, including a CD-ROM disc, change the values of the registry with 
+      the following procedure, and install GX Works3 again.
+
+      [Cautions]
+      The registry is an important component for the operating system. Incorrectly editing the values of
+      the registry can disable the personal computer. Before editing the registry, make sure to back up
+      the registry.
+      We accept no responsibility whatsoever for any loss arising from incorrectly editing the registry.
+
+      -Install procedures
+       1) Start the registry editor on Windows.
+          Click [Run] on the [Start] menu, enter "regedit" in the displayed dialog box, and click 
+          the [OK] button.
+
+       2) With the registry editor, perform the following operations.
+          The registry keys used for Trend Micro Business Security are located in
+          "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\TmPreFilter\Parameters". 
+          Double-click the registry keys, "EnableMiniFilter" and "FilterMode".
+
+          In the displayed screens as shown below, change the values of the registry keys "EnableMiniFilter"
+          and "FilterMode" from 0 to 1.
+
+       3) Restart the personal computer.
+          Check that the values of the registry keys "EnableMiniFilter" and "FilterMode" are changed to 1.
+
+       4) Insert CD-ROM (Disc 1) of GX Works3 and install the application.
+
+       [Precautions]
+       After the installation of GX Works3, you do not have to change the new values of the registry keys
+       set in Step 2 back to 0.
+       To change the values of the registry keys set in Step 2 back to 0, refer to Step 2, and change the values
+       of the registry keys "EnableMiniFilter" and "FilterMode" from 1 to 0.
+       However, before GX Works3 is installed next time, perform Step 2 and the subsequent steps again to
+       change the values of the registry keys from 0 to 1.
+
+
+2. With Virus Security ZERO (manufactured by SOURCENEXT CORPORATION)
+  -Install procedures
+   1) Uninstall Virus Security ZERO.
+   2) Restart the personal computer.
+   3) Insert the CD-ROM (Disc 1) or DVD-ROM of GX Works3 and install GX Works3.
+   4) After installing GX Works3, reinstall Virus Security ZERO if necessary.
+
+
+------------------------------------------------------------------------------------------------------
+
+Copyright(c) 2013 MITSUBISHI ELECTRIC CORPORATION All Rights Reserved.

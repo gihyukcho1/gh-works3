@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FX5U Simulator
+Comment=Run an FX5U ST program on a virtual CPU
+Comment[ko]=가상 CPU에서 ST 프로그램 및 위치결정 확인
+Exec=fx5u-sim
+Icon=fx5u-sim
+Terminal=false
+Categories=Development;Engineering;
+StartupNotify=true

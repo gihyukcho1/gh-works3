@@ -1,0 +1,25 @@
+{
+  "format": "GX Monitor FX5UCPU 1.002C / 1",
+  "changes": [
+    [
+      "HighSpeedIO21001",
+      "1101",
+      "1"
+    ],
+    [
+      "HighSpeedIO21001",
+      "1205",
+      "2000"
+    ],
+    [
+      "HighSpeedIO21001",
+      "1213",
+      "600"
+    ],
+    [
+      "HighSpeedIO21001",
+      "1217",
+      "600"
+    ]
+  ]
+}

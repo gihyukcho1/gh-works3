@@ -1,0 +1,17 @@
+#!/usr/bin/python3
+import sys
+
+sys.path.insert(0, "/usr/lib/fx5u-sim")
+from panel import Gtk, Simulator
+
+
+def activate(app):
+    if app.get_active_window() is None:
+        app.simulator = Simulator(app)
+    app.get_active_window().present()
+
+
+if __name__ == "__main__":
+    app = Gtk.Application(application_id="io.fx5u.Simulator")
+    app.connect("activate", activate)
+    raise SystemExit(app.run())

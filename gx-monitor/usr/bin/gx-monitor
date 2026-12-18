@@ -1,0 +1,558 @@
+#!/usr/bin/python3
+import re
+from pathlib import Path
+import socket
+import struct
+import threading
+from dataclasses import dataclass
+from datetime import datetime
+from queue import Empty, SimpleQueue
+from ipaddress import IPv4Address
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, Gio, GLib, Gtk
+
+
+from gxst import Operand, device
+from gxstudio import Workspace
+from gxparams import AXIS_SPEEDS, ParameterWindow
+
+
+# SLMP 3E, local station, CPU module, four-second monitoring timer.
+REQUEST = bytes.fromhex("50 00 00 FF FF 03 00")
+RESPONSE = bytes.fromhex("D0 00 00 FF FF 03 00")
+DEVICES = {"X": 0x9C, "Y": 0x9D, "M": 0x90, "SM": 0x91, "L": 0x92, "B": 0xA0, "SB": 0xA1, "D": 0xA8, "SD": 0xA9, "R": 0xAF, "W": 0xB4, "SW": 0xB5, "TC": 0xC0, "TS": 0xC1, "TN": 0xC2, "CC": 0xC3, "CS": 0xC4, "CN": 0xC5, "STC": 0xC6, "STS": 0xC7, "STN": 0xC8}
+
+
+# FX5 SLMP manual, model codes and FX5U default D/M allocations.
+FX5U_MODELS = {
+    f"FX5U-{size}{suffix} (0x{code + offset:04X})"
+    for size, offset in ((32, 1), (64, 3), (80, 4))
+    for suffix, code in (("MR/ES", 0x4A20), ("MT/ES", 0x4A28), ("MT/ESS", 0x4A30), ("MR/DS", 0x4A40), ("MT/DS", 0x4A48), ("MT/DSS", 0x4A50))
+}
+WRITE_LIMITS = {"D": 8000, "M": 7680}
+
+
+class DInt(Operand):
+    def __str__(self):
+        return f"{self.kind}{self.value}:DINT"
+
+
+def watch_device(text):
+    if not text.endswith(":DINT"):
+        return device(text)
+    start = device(text[:-5].strip())
+    if text in AXIS_SPEEDS:
+        return DInt("SD", start.value)
+    if start.kind != "D" or start.value + 1 >= WRITE_LIMITS["D"]:
+        raise ValueError("DINT는 D0~D7998 또는 FX5U 1~4축 최고·바이어스 속도의 시작 주소를 지정하세요.")
+    return DInt("D", start.value)
+
+
+def width(target):
+    return 2 if isinstance(target, DInt) else 1
+
+
+class PLCError(ValueError):
+    pass
+
+
+class ChangeConflict(ValueError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class Change:
+    target: Operand
+    previous: int
+    value: int
+
+
+def writable(model, target):
+    return model in FX5U_MODELS and target.kind in WRITE_LIMITS and 0 <= target.value <= WRITE_LIMITS[target.kind] - width(target)
+
+
+def parse_value(target, text):
+    text = text.strip().upper()
+    if target.kind == "M":
+        bits = {"0": 0, "1": 1, "OFF": 0, "ON": 1}
+        if text not in bits:
+            raise ValueError("M은 0(OFF) 또는 1(ON)을 입력하세요.")
+        return bits[text]
+    if target.kind != "D":
+        raise ValueError("D와 M만 변경할 수 있습니다.")
+    if isinstance(target, DInt):
+        if not re.fullmatch(r"[+-]?[0-9]{1,10}", text) or not -2147483648 <= int(text) <= 2147483647:
+            raise ValueError("DINT는 -2147483648~2147483647 범위의 정수를 입력하세요.")
+        return int(text)
+    if re.fullmatch(r"0X[0-9A-F]{1,4}", text):
+        return int(text, 16)
+    if not re.fullmatch(r"[+-]?[0-9]{1,5}", text) or not -32768 <= int(text) <= 65535:
+        raise ValueError("D는 -32768~65535 또는 0x0000~0xFFFF를 입력하세요.")
+    return int(text) & 0xFFFF
+
+
+def show_value(target, value):
+    if target.bit:
+        return "ON" if value else "OFF"
+    if isinstance(target, DInt):
+        return f"{value} (0x{value & 0xFFFFFFFF:08X})"
+    signed = value if value < 32768 else value - 65536
+    return f"{value} (I16 {signed}, 0x{value:04X})"
+
+
+def write_once(sock, model, change, stop):
+    target, before, value = change.target, change.previous, change.value
+    if not writable(model, target) or parse_value(target, str(value)) != value or before == value:
+        raise ValueError(f"{target} 변경 요청을 확인하세요. 전송하지 않았습니다.")
+    if read_model(sock) != model:
+        raise ValueError("CPU 정보가 바뀌어 전송하지 않았습니다.")
+    current, = read_devices(sock, target, width(target))
+    if current != before:
+        raise ChangeConflict(f"{target} 값이 {show_value(target, current)}로 바뀌어 전송하지 않았습니다.")
+    request = struct.pack("<HH3sBH", 0x1401, int(target.bit), target.value.to_bytes(3, "little"), DEVICES[target.kind], width(target))
+    if target.bit:
+        data = bytes((value << 4,))
+    else:
+        data = struct.pack("<i" if isinstance(target, DInt) else "<H", value)
+    if stop.is_set():
+        raise ChangeConflict(f"{target} 변경을 취소했습니다. 전송하지 않았습니다.")
+    try:
+        read_response(sock, request + data, 0)
+    except PLCError as error:
+        raise ValueError(f"PLC가 쓰기를 거부했습니다. {error}") from error
+    except (OSError, ValueError) as error:
+        raise ValueError(f"쓰기 결과 미확인 · 재전송하지 않았습니다. 현재 값을 확인하세요. {error}") from error
+    try:
+        actual, = read_devices(sock, target, width(target))
+    except (OSError, ValueError) as error:
+        raise ValueError(f"쓰기 응답 정상 · 재조회 실패 · {error}") from error
+    if actual != value:
+        raise ChangeConflict(f"{target} 쓰기 응답 정상 · 요청 {show_value(target, value)} · 재조회 불일치 {show_value(target, actual)}")
+    return f"{target}  {show_value(target, before)} → {show_value(target, actual)}  ·  재조회 일치"
+
+
+def receive(sock, size):
+    data = bytearray()
+    while len(data) < size:
+        chunk = sock.recv(size - len(data))
+        if not chunk:
+            raise ConnectionError("응답 도중 PLC가 연결을 종료했습니다.")
+        data.extend(chunk)
+    return data
+
+
+def read_response(sock, request, expected):
+    sock.sendall(REQUEST + struct.pack("<HH", 2 + len(request), 16) + request)
+    header = receive(sock, 9)
+    length = int.from_bytes(header[7:], "little")
+    if header[:7] != RESPONSE or length < 2:
+        raise ValueError("SLMP 3E 바이너리 응답이 아닙니다. 포트와 통신 설정을 확인하세요.")
+    end_code = int.from_bytes(receive(sock, 2), "little")
+    if end_code:
+        raise PLCError(f"PLC 종료 코드 0x{end_code:04X}")
+    if length != expected + 2:
+        raise ValueError(f"응답 데이터 길이 오류 (예상 {expected}, 수신 헤더 {length - 2} 바이트)")
+    return receive(sock, expected)
+
+
+def read_model(sock):
+    data = read_response(sock, bytes.fromhex("01 01 00 00"), 18)
+    name = data[:16].decode("ascii").rstrip(" ")
+    if not name.startswith("FX5") or not name.isprintable():
+        raise ValueError(f"iQ-F FX5 모델을 확인할 수 없습니다. 응답 {name!r}")
+    return f"{name} (0x{int.from_bytes(data[16:], 'little'):04X})"
+
+
+def read_devices(sock, target, count):
+    kind, start, bit = target.kind, target.value, target.bit
+    request = struct.pack("<HH3sBH", 0x0401, int(bit), start.to_bytes(3, "little"), DEVICES[kind], count)
+    if not bit:
+        fmt = "<i" if isinstance(target, DInt) else f"<{count}H"
+        return struct.unpack(fmt, read_response(sock, request, count * 2))
+    data = read_response(sock, request, (count + 1) // 2)
+    bits = [bit for byte in data for bit in (byte >> 4, byte & 15)]
+    if any(bit > 1 for bit in bits) or any(bits[count:]):
+        raise ValueError(f"잘못된 {kind} 비트 응답입니다.")
+    return bits[:count]
+
+
+def parse_ranges(text):
+    ranges = []
+    total = 0
+    for item in text.upper().split(","):
+        first, sep, last = item.partition("-")
+        start = device(first.strip()) if sep else watch_device(first.strip())
+        end = device(last.strip()) if sep else start
+        if start.kind != end.kind or not start.value <= end.value < 1 << 24:
+            raise ValueError(f"잘못된 주소 범위 {item!r} (예: D100-D103, M0, X7-X10)")
+        count = end.value - start.value + width(start)
+        if any(other.kind == start.kind and other.value < start.value + count and start.value < other.value + length for other, length in ranges):
+            raise ValueError(f"중복된 모니터 주소가 있습니다. {item.strip()}")
+        total += count
+        if total > 64:
+            raise ValueError("한 번에 최대 64점을 읽을 수 있습니다.")
+        ranges.append((start, count))
+    return ranges
+
+
+class DeviceTable(Gtk.Box):
+    def __init__(self, edit):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, vexpand=True, css_classes=["sheet"])
+        self.edit = edit
+        self.cells = {}
+        self.previous = {}
+        header = Gtk.Box(homogeneous=True, css_classes=["view-header"])
+        for i, text in enumerate(["주소", "값 / 무부호", "부호 있음", "HEX", "쓰기"]):
+            header.append(Gtk.Label(label=text, xalign=0 if i == 0 else 1))
+        self.append(header)
+        self.scroll = Gtk.ScrolledWindow(vexpand=True)
+        self.append(self.scroll)
+        self.clear()
+
+    def clear(self):
+        self.cells.clear()
+        self.previous.clear()
+        self.scroll.set_child(Gtk.Label(label="모니터 시작 후 이곳에 값이 표시됩니다.", wrap=True, css_classes=["empty"]))
+
+    def update(self, values, model):
+        if not self.cells:
+            self.rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            self.scroll.set_child(self.rows)
+        for name in values:
+            if name in self.cells:
+                continue
+            row = Gtk.Box(homogeneous=True, css_classes=["device"])
+            key = Gtk.Label(label=name, xalign=0, yalign=0.5, css_classes=["address"])
+            row.append(key)
+            value, signed, hex_value = [Gtk.Label(halign=Gtk.Align.END, selectable=True) for _ in range(3)]
+            for label in (value, signed, hex_value):
+                row.append(label)
+            target = watch_device(name)
+            if writable(model, target):
+                edit = Gtk.Button(label="변경", halign=Gtk.Align.END, css_classes=["edit-value"], tooltip_text=f"{name} 값 변경")
+                edit.connect("clicked", self.edit, target)
+                row.append(edit)
+            else:
+                row.append(Gtk.Label(label="—", xalign=1, css_classes=["subtle"]))
+            self.cells[name] = (row, key, value, signed, hex_value)
+            self.rows.append(row)
+        for name, number in values.items():
+            row, key, value, signed, hex_value = self.cells[name]
+            changed = name in self.previous and self.previous[name] != number
+            row.set_css_classes(["device", "changed"] if changed else ["device"])
+            key.set_text(name + ("  •" if changed else ""))
+            target = watch_device(name)
+            if isinstance(target, DInt):
+                value.set_text(str(number & 0xFFFFFFFF))
+                signed.set_text(str(number))
+                hex_value.set_text(f"0x{number & 0xFFFFFFFF:08X}")
+            elif not target.bit:
+                value.set_text(str(number))
+                signed.set_text(str(number if number < 32768 else number - 65536))
+                hex_value.set_text(f"0x{number:04X}")
+            else:
+                value.set_text("ON" if number else "OFF")
+                value.set_css_classes(["signal", "on" if number else "off"])
+        self.previous = values
+
+
+class Monitor:
+    def __init__(self, app):
+        self.window = Gtk.ApplicationWindow(application=app, title="GX Monitor  ·  MELSEC iQ-F")
+        self.window.set_default_size(1280, 735)
+        self.window.connect("close-request", self.close)
+        style = Gtk.CssProvider()
+        style.load_from_path("/usr/share/gx-monitor/ui.css")
+        Gtk.StyleContext.add_provider_for_display(self.window.get_display(), style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.stop = threading.Event()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.window.set_child(box)
+        top = Gtk.Box(spacing=14, css_classes=["top"])
+        box.append(top)
+        top.append(Gtk.Label(label="iQ-F", css_classes=["family"]))
+        top.append(Gtk.Label(label="GX Monitor", css_classes=["brand"]))
+        top.append(Gtk.Label(label="SLMP 3E   /   TCP Binary   ·   FX5U D·M 값 변경", xalign=0, hexpand=True, css_classes=["protocol"]))
+        self.parameters = None
+        settings = Gtk.Button(label="FX5U 파라미터", tooltip_text="CPU · 모듈 · 서보 설정  /  로컬 작업 전용", css_classes=["pr-launch"])
+        settings.connect("clicked", self.open_parameters)
+        top.append(settings)
+        self.state = Gtk.Label(label="○  연결 대기", css_classes=["state"])
+        top.append(self.state)
+        fields = Gtk.Grid(column_spacing=12, row_spacing=6, css_classes=["fields"])
+        box.append(fields)
+        self.ip = Gtk.Entry(placeholder_text="IPv4", width_chars=16, max_width_chars=16)
+        self.port = Gtk.Entry(placeholder_text="TCP", width_chars=8, max_width_chars=8)
+        self.watch = Gtk.Entry(placeholder_text="D100-D103, D200:DINT, M0, X7-X10, Y0", hexpand=True)
+        labels = ["PLC 주소", "SLMP 포트", "모니터 주소   ·   X/Y 8진수, B/W/SB/SW 16진수   ·   D200:DINT 32비트"]
+        for i, field in enumerate([self.ip, self.port, self.watch]):
+            fields.attach(Gtk.Label(label=labels[i], xalign=0), i, 0, 1, 1)
+            fields.attach(field, i, 1, 1, 1)
+        self.add = Gtk.Button(label="＋ 코드에서 추가", tooltip_text="커서가 있는 디바이스 주소 추가 · 모니터링 중에는 다음 조회부터 반영")
+        self.add.connect("clicked", self.add_address)
+        fields.attach(self.add, 3, 1, 1, 1)
+        self.button = Gtk.Button(label="모니터 시작", css_classes=["start"])
+        self.button.connect("clicked", self.toggle)
+        fields.attach(self.button, 4, 1, 1, 1)
+        panes = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, vexpand=True, position=735, wide_handle=True)
+        panes.set_margin_start(20)
+        panes.set_margin_end(20)
+        panes.set_margin_top(14)
+        panes.set_margin_bottom(14)
+        box.append(panes)
+        self.workspace = Workspace(self.window)
+        self.workspace.set_margin_end(12)
+        panes.set_start_child(self.workspace)
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_start=12)
+        panes.set_end_child(panel)
+        heading = Gtk.Box(spacing=8, height_request=36)
+        heading.append(Gtk.Label(label="디바이스 모니터", css_classes=["panel-title"]))
+        self.model = Gtk.Label(label="FX5 시리즈", xalign=1, hexpand=True, selectable=True, css_classes=["subtle"])
+        heading.append(self.model)
+        panel.append(heading)
+        self.edit_window = None
+        self.review = None
+        self.output = DeviceTable(self.edit_device)
+        panel.append(self.output)
+        self.status = Gtk.Label(label="전체 주소를 읽은 뒤 1초 후에 다시 읽습니다.", wrap=True, xalign=0, selectable=True, css_classes=["subtle"])
+        panel.append(self.status)
+        self.result = Gtk.Label(wrap=True, xalign=0, selectable=True, visible=False)
+        panel.append(self.result)
+        self.window.present()
+
+    def open_parameters(self, button):
+        if self.parameters is None:
+            self.parameters = ParameterWindow(self.window, self.extend_watch)
+            self.update_readings(self.workspace.values)
+        self.parameters.present()
+
+    @property
+    def editor(self):
+        return self.workspace.current
+
+    def add_address(self, button):
+        try:
+            self.extend_watch(self.editor.current_address())
+        except ValueError as error:
+            self.status.set_css_classes(["fault-detail"])
+            self.status.set_text(str(error))
+
+    def extend_watch(self, name):
+        text = self.watch.get_text().strip()
+        updated = f"{text}, {name}" if text else name
+        ranges = parse_ranges(updated)
+        self.watch.set_text(updated)
+        self.watch.set_position(-1)
+        self.status.set_css_classes(["subtle"])
+        if self.ip.get_sensitive():
+            self.status.set_text(f"{name} 추가됨 · 모니터 시작을 누르면 읽습니다.")
+        else:
+            self.ranges = ranges
+            self.status.set_text(f"{name} 추가됨 · 다음 조회부터 읽습니다.")
+
+    def edit_device(self, button, target):
+        model = self.model.get_text()
+        name = str(target)
+        if self.stop.is_set() or self.edit_window or not writable(model, target) or name not in self.output.previous:
+            raise RuntimeError("현재 연결의 FX5U D/M 값만 변경할 수 있습니다.")
+        before = self.output.previous[name]
+        dialog = Gtk.Window(title=f"{name} 값 변경", transient_for=self.window, modal=True, resizable=False, default_width=450)
+        self.edit_window = dialog
+        self.review = (name, before)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=20, margin_bottom=20, margin_start=22, margin_end=22)
+        dialog.set_child(box)
+        box.append(Gtk.Label(label=f"{model}   ·   {self.ip.get_text().strip()}:{self.port.get_text().strip()}", xalign=0, css_classes=["subtle"]))
+        box.append(Gtk.Label(label=f"{name}   /   조회 값   {show_value(target, before)}", xalign=0, css_classes=["panel-title"]))
+        if isinstance(target, DInt):
+            hint = "새 값   ·   -2147483648~2147483647"
+            scope = f"D{target.value} · D{target.value + 1}"
+            box.append(Gtk.Label(label=f"D{target.value} 하위 16비트  +  D{target.value + 1} 상위 16비트  ·  두 워드 함께 변경", xalign=0))
+        else:
+            hint = "새 값   ·   0 (OFF) 또는 1 (ON)" if target.bit else "새 값   ·   -32768~65535 또는 0xFFFF"
+            scope = name
+        entry = Gtk.Entry(placeholder_text=hint)
+        box.append(entry)
+        detail = Gtk.Label(xalign=0, wrap=True, label="전송 직전 값이 달라지면 변경을 중단합니다.")
+        box.append(detail)
+        box.append(Gtk.Label(label="내부 값 변경도 설비를 움직일 수 있습니다. 주소와 설비의 안전 상태를 확인하세요.", wrap=True, max_width_chars=38, xalign=0, css_classes=["caution"]))
+        actions = Gtk.Box(spacing=10, halign=Gtk.Align.END)
+        box.append(actions)
+        cancel = Gtk.Button(label="취소")
+        submit = Gtk.Button(label=f"{scope}에 한 번 쓰기", sensitive=False, css_classes=["write"])
+        actions.append(cancel)
+        actions.append(submit)
+
+        def changed(field):
+            try:
+                value = parse_value(target, field.get_text())
+                if value == before:
+                    raise ValueError("현재 값과 같습니다.")
+            except ValueError as error:
+                submit.set_sensitive(False)
+                detail.set_text(str(error))
+                detail.set_css_classes(["fault-detail"])
+                return
+            detail.set_css_classes([])
+            detail.set_text(f"{name}   →   {show_value(target, value)}")
+            submit.set_sensitive(True)
+
+        def send(button):
+            value = parse_value(target, entry.get_text())
+            if self.review != (name, before):
+                raise RuntimeError("현재 열려 있는 변경 요청이 아닙니다.")
+            self.review = None
+            self.result.set_visible(False)
+            dialog.set_deletable(False)
+            box.set_sensitive(False)
+            detail.set_text("현재 값 재확인 및 쓰기 결과 확인 중…")
+            self.changes.put(Change(target, before, value))
+
+        def dismiss(window):
+            self.edit_window = None
+            self.review = None
+            return False
+
+        entry.connect("changed", changed)
+        cancel.connect("clicked", lambda button: dialog.close())
+        submit.connect("clicked", send)
+        dialog.connect("close-request", dismiss)
+        dialog.present()
+        entry.grab_focus()
+
+    def report_change(self, message, failed):
+        if self.edit_window:
+            self.edit_window.destroy()
+            self.edit_window = None
+            self.review = None
+        self.result.set_css_classes(["fault-detail"] if failed else ["write-result"])
+        self.result.set_text(f"{datetime.now():%H:%M:%S}   ·   {message}")
+        self.result.set_visible(True)
+
+    def shutdown(self):
+        self.stop.set()
+        self.window.destroy()
+
+    def close(self, window):
+        if self.workspace.modified or self.parameters and self.parameters.modified:
+            self.editor.confirm_discard(self.shutdown, "저장하지 않은 탭과 파라미터 변경을 모두 버리고 종료할까요?")
+            return True
+        self.stop.set()
+        return False
+
+    def toggle(self, button):
+        if not self.ip.get_sensitive():
+            self.stop.set()
+            self.changes.put(None)
+            button.set_sensitive(False)
+            self.add.set_sensitive(False)
+            self.state.set_text("○  중지 중")
+            self.status.set_text("중지 중…")
+            self.update_readings({})
+            self.output.clear()
+            return
+        try:
+            ip = IPv4Address(self.ip.get_text().strip())
+            port = self.port.get_text().strip()
+            if ip.is_unspecified or ip.is_multicast or not port.isdecimal() or not 1 <= int(port) <= 65535:
+                raise ValueError("PLC IPv4 주소와 포트(1~65535)를 확인하세요.")
+            self.ranges = parse_ranges(self.watch.get_text())
+        except ValueError as error:
+            self.status.set_css_classes(["fault-detail"])
+            self.status.set_text(f"입력 오류 · {error}")
+            return
+        self.changes = SimpleQueue()
+        self.result.set_visible(False)
+        self.stop.clear()
+        button.grab_focus()
+        for field in (self.ip, self.port, self.watch):
+            field.set_sensitive(False)
+        button.set_label("중지")
+        button.set_css_classes(["stop"])
+        self.status.set_css_classes(["subtle"])
+        self.state.set_css_classes(["state"])
+        self.state.set_text("○  연결 중")
+        self.status.set_text("CPU 모델 확인 중…")
+        threading.Thread(target=self.poll, args=((str(ip), int(port)),), daemon=True).start()
+
+    def poll(self, endpoint):
+        error_text = None
+        stage = "CPU 모델 조회"
+        try:
+            with socket.create_connection(endpoint, timeout=5) as sock:
+                model = read_model(sock)
+                GLib.idle_add(self.model.set_text, model)
+                while not self.stop.is_set():
+                    rows = {}
+                    for start, count in self.ranges:
+                        if self.stop.is_set():
+                            break
+                        stage = str(start)
+                        values = read_devices(sock, start, count)
+                        rows[stage] = values[0]
+                        rows.update((str(Operand(start.kind, i)), v) for i, v in enumerate(values[1:], start.value + 1))
+                    GLib.idle_add(self.show_values, rows, datetime.now().strftime("%H:%M:%S"))
+                    if self.stop.is_set():
+                        break
+                    try:
+                        change = self.changes.get(timeout=1)
+                    except Empty:
+                        continue
+                    if self.stop.is_set():
+                        break
+                    stage = f"{change.target} 변경"
+                    try:
+                        message = write_once(sock, model, change, self.stop)
+                    except ChangeConflict as conflict:
+                        GLib.idle_add(self.report_change, str(conflict), True)
+                    else:
+                        GLib.idle_add(self.report_change, message, False)
+        except (OSError, ValueError) as error:
+            error_text = f"{stage} 통신 오류 · {error}"
+        GLib.idle_add(self.finish, error_text)
+
+    def update_readings(self, rows):
+        self.workspace.show_values(rows)
+        if self.parameters:
+            self.parameters.show_values(rows if self.model.get_text() in FX5U_MODELS else {})
+
+    def show_values(self, rows, timestamp):
+        if self.stop.is_set():
+            return
+        self.state.set_text("●  모니터링 중")
+        self.state.set_css_classes(["state", "live"])
+        if self.review is not None:
+            name, before = self.review
+            if rows[name] != before:
+                current = show_value(watch_device(name), rows[name])
+                self.report_change(f"{name} 값이 {current}로 바뀌어 변경 창을 닫았습니다. 전송하지 않았습니다.", True)
+        self.output.update(rows, self.model.get_text())
+        self.update_readings(rows)
+        self.status.set_css_classes(["subtle"])
+        self.status.set_text(f"값 {len(rows)}개   ·   {timestamp} 수신   ·   • 직전 조회와 다른 값")
+
+    def finish(self, error_text):
+        if self.edit_window:
+            self.edit_window.destroy()
+            self.edit_window = None
+            self.review = None
+        for field in (self.ip, self.port, self.watch, self.add):
+            field.set_sensitive(True)
+        self.button.set_label("모니터 시작")
+        self.button.set_css_classes(["start"])
+        self.button.set_sensitive(True)
+        self.update_readings({})
+        self.output.clear()
+        self.model.set_text("FX5 시리즈")
+        self.state.set_text("●  통신 오류" if error_text else "○  연결 대기")
+        self.state.set_css_classes(["state", "fault"] if error_text else ["state"])
+        self.status.set_css_classes(["fault-detail"] if error_text else ["subtle"])
+        self.status.set_text(error_text if error_text else "중지됨")
+
+
+if __name__ == "__main__":
+    app = Gtk.Application()
+    app.connect("activate", Monitor)
+    raise SystemExit(app.run())

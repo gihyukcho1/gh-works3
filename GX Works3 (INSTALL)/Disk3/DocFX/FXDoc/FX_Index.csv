@@ -1,0 +1,24 @@
+//このファイルはシンプルプロジェクト用の管理ファイルです
+//書式：(PCタイプ名),(参照する索引ファイル)
+//PCタイプ名は画面に表示される名称で検索する
+
+//FX旧シリーズ(FX0/FX0S/FX0N/FX1/FX2/FX2C)用の索引管理ファイル
+FX0S/FX0	FX_Index_Legacy.csv
+FX0N	    FX_Index_Legacy.csv
+FX1	        FX_Index_Legacy.csv
+FXU/FX2C	FX_Index_Legacy.csv
+
+//FX1or2シリーズ(FX1S/FX1N/FX2N/FX1NC/FX2NC)用の索引管理ファイル
+FX1S	    FX_Index_FX1or2.csv
+FX1N/FX1NC	FX_Index_FX1or2.csv
+FX2N/FX2NC	FX_Index_FX1or2.csv
+
+//FX3シリーズ(FX3S/FX3G/FX3U/FX3UC)用の索引管理ファイル
+FX3S	    FX_Index_FX3.csv
+FX3G/FX3GC	FX_Index_FX3.csv
+FX3U/FX3UC	FX_Index_FX3.csv
+
+//構造化用の索引管理ファイル(構造化はFXALLとして登録)
+FXALL	    FX_Index_Structured_Seq.csv
+FXALL	    FX_Index_Structured_Func.csv
+FXALL	    FX_Index_Structured_Dev.csv

@@ -1,0 +1,73 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<language>
+	<lang code="en-US" lcid="0409" lang="09" langid="0009" engid="1" sort="1" charset="00" font="Arial" size="9" en="English" ja="英語">
+		<item name="file" value="english\setup.exe" />
+		<item name="title" value="e-Manual Viewer Setup" />
+		<item name="start" value="Install" />
+		<item name="cancel" value="Cancel" />
+		<item name="engvew" value="e-Manual Viewer is being installed. Please wait for a while." />
+		<item name="engman" value="The e-Manual file(s) is(are) being stored. Please wait for a while." />
+		<item name="engsta" value="Installing..." />
+		<item name="engist" value="Storing the e-Manual file(s)..." />
+		<item name="100" value="The data required for the setup of e-Manual Viewer cannot be found. The program is terminated.\nFor the normal startup, download the setup program of e-Manual Viewer again and then retry the process." />
+		<item name="101" value="Select the language used for the setup and click the Install button." />
+		<item name="102" value="Do you want to cancel the setup?" />
+		<item name="103" value="Starting the setup failed.\nFor the normal startup, download the setup program of e-Manual Viewer again and then retry the process." />
+	</lang>
+	<lang code="zh-CN" lcid="0804" lang="04" langid="0004" engid="2" sort="2" charset="86" font="SimSun;宋体;SimSun-ExtB;微软雅黑" size="9" en="Chinese (Simplified)" ja="中国語 (簡体字)">
+		<item name="file" value="simplified\setup.exe" />
+		<item name="title" value="e-Manual Viewer Setup" />
+		<item name="start" value="安装" />
+		<item name="cancel" value="取消" />
+		<item name="engvew" value="e-Manual Viewer正在安装。请稍等。" />
+		<item name="engman" value="e-Manual文件正在保存。请稍等。" />
+		<item name="engsta" value="正在安装..." />
+		<item name="engist" value="正在保存e-Manual文件..." />
+		<item name="100" value="无法找到安装e-Manual Viewer所需的数据。程序终止。\n为了正常启动，再次下载e-Manual Viewer的安装程序并重试流程。" />
+		<item name="101" value="Select the language used for the setup and click the Install button.\n选择安装使用语言并单击“安装”按钮。" />
+		<item name="102" value="您要取消安装吗？" />
+		<item name="103" value="启动安装失败。\n为了正常启动，再次下载e-Manual Viewer的安装程序并重试流程。" />
+	</lang>
+	<lang code="zh-TW" lcid="0404" lang="04" langid="0404" engid="3" sort="3" charset="88" font="SimSun;宋体;SimSun-ExtB;新細明體;微软雅黑;微軟正黑體" size="9" en="Chinese (Traditional)" ja="中国語 (繁体字)">
+		<item name="file" value="traditional\setup.exe" />
+		<item name="title" value="e-Manual Viewer Setup" />
+		<item name="start" value="安裝" />
+		<item name="cancel" value="取消" />
+		<item name="engvew" value="e-Manual Viewer 正在安裝。請稍候。" />
+		<item name="engman" value="e-Manual 檔案正在儲存中。請稍候。" />
+		<item name="engsta" value="安裝中..." />
+		<item name="engist" value="正在儲存e-Manual檔案..." />
+		<item name="100" value="找不到安裝e-Manual Viewer所需的資料。程式已終止。\n若要正常啟動，請再次下載e-Manual Viewer安裝程式，然後重新進行此程序。" />
+		<item name="101" value="Select the language used for the setup and click the Install button.\n選擇安裝程式的語言，然後按一下[安裝]按鈕。" />
+		<item name="102" value="您想要取消安裝程式嗎？" />
+		<item name="103" value="啟動安裝程式失敗。\n若要正常啟動，請再次下載e-Manual Viewer安裝程式，然後重新進行此程序。" />
+	</lang>
+	<lang code="ko-KR" lcid="0412" lang="12" langid="0012" engid="4" sort="4" charset="81" font="Gulim;굴림;돋움" size="9" en="Korean" ja="韓国語">
+		<item name="file" value="korean\setup.exe" />
+		<item name="title" value="e-Manual Viewer Setup" />
+		<item name="start" value="설치" />
+		<item name="cancel" value="취소" />
+		<item name="engvew" value="e-Manual Viewer를 설치하는 중입니다. 잠시 기다려주십시오." />
+		<item name="engman" value="e-Manual 파일을 저장하는 중입니다. 잠시 기다려주십시오." />
+		<item name="engsta" value="설치 중..." />
+		<item name="engist" value="e-Manual 파일을 저장하는 중..." />
+		<item name="100" value="e-Manual Viewer를 설치하기 위해 필요한 데이터를 찾을 수 없습니다. 프로그램이 종료되었습니다.\n정상적으로 시작하려면 e-Manual Viewer의 설치 프로그램을 다시 다운로드한 후 이 과정을 다시 시작하십시오." />
+		<item name="101" value="Select the language used for the setup and click the Install button.\n설치에 사용할 언어를 선택하고 설치 버튼을 누르십시오." />
+		<item name="102" value="설치를 취소하시겠습니까?" />
+		<item name="103" value="설치 시작이 실패했습니다.\n정상적으로 시작하려면 e-Manual Viewer의 설치 프로그램을 다시 다운로드한 후 이 과정을 다시 시작하십시오." />
+	</lang>
+	<lang code="ja-JP" lcid="0411" lang="11" langid="0011" engid="0" sort="5" charset="80" font="Meiryo UI;MS UI Gothic;Tahoma" size="9;9;8" en="Japanese" ja="日本語">
+		<item name="file" value="japanese\setup.exe" />
+		<item name="title" value="e-Manual Viewer Setup"/>
+		<item name="start" value="インストール"/>
+		<item name="cancel" value="キャンセル"/>
+		<item name="engvew" value="e-Manual Viewerをインストールしています。しばらくお待ちください。"/>
+		<item name="engman" value="e-Manualファイルを格納しています。しばらくお待ちください。"/>
+		<item name="engsta" value="ｲﾝｽﾄｰﾙ中..."/>
+		<item name="engist" value="e-Manualﾌｧｲﾙを格納中..."/>
+		<item name="100" value="e-Manual Viewerのセットアップに必要なデータが見つからないためプログラムを終了します。\n正常に起動するためには、e-Manual Viewerのセットアッププログラムをダウンロードし直してから実行してください。" />
+		<item name="101" value="Select the language used for the setup and click the Install button.\nセットアップの言語を選択してインストールボタンをクリックしてください。" />
+		<item name="102" value="セットアップを中止しますか？" />
+		<item name="103" value="セットアップの起動に失敗しました。\n正常に起動するためには、e-Manual Viewerのセットアッププログラムをダウンロードし直してから実行してください。" />
+	</lang>
+</language>

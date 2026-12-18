@@ -1,0 +1,63 @@
+window.sim { background: #edf2f6; color: #192d42; font-family: "Noto Sans CJK KR", "Noto Sans KR", sans-serif; font-size: 14px; }
+.sim .bar { background: #142d43; color: #f2f8fe; min-height: 52px; padding: 0 6px 0 16px; }
+.sim .bar windowcontrols button { color: #f1f6fd; background: transparent; border: none; box-shadow: none; }
+.sim .bar windowcontrols button:hover { background: #31516b; }
+.sim .brand { font-size: 18px; font-weight: 780; letter-spacing: -0.35px; }
+.sim .series { color: #a3bed3; font-size: 12px; letter-spacing: 0.55px; margin-top: 3px; }
+.sim .host { color: #e0effa; font: 600 13px monospace; }
+.sim .clients { color: #c1d5e8; font-size: 12px; font-weight: 650; background: #28465f; border-radius: 20px; padding: 3px 11px; margin: 12px 2px; }
+.sim .connected { background: #13554f; color: #9bf5d9; }
+.sim .toolbar { background: #ffffff; border-bottom: 1px solid #d6e0e8; padding: 11px 18px; }
+.sim .root button { background: white; color: #243d54; font-weight: 600; border: 1px solid #cbd7e1; box-shadow: none; text-shadow: none; min-height: 27px; padding: 4px 13px; border-radius: 7px; }
+.sim .root button:hover { background: #ecf3fa; border-color: #91adbf; }
+.sim .root button:active { background: #dde8ef; }
+.sim .root button:disabled { opacity: 0.48; }
+.sim .root button.flat { background: transparent; border: none; font-size: 13px; padding: 3px 7px; }
+.sim .root button.flat:hover { background: alpha(#7390ae, 0.14); }
+.sim .root button.run { color: white; background: #097662; border-color: #097662; min-width: 77px; }
+.sim .root button.run:hover { background: #055b4c; }
+.sim .root button.pause { background: #21537c; border-color: #21537c; }
+.sim .status { margin-right: 8px; font-size: 13px; font-weight: bold; }
+.sim .paused { color: #6a7683; }
+.sim .normal, .sim .on { color: #007e63; }
+.sim .aborted, .sim .error, .edit .error { color: #b42f33; }
+.sim .body { margin: 16px 18px 12px; }
+.sim .card { background: #fff; border-radius: 11px; border: 1px solid #d4dfe7; box-shadow: 0 2px 3px alpha(#1c3349, 0.04); }
+.sim .heading, .edit .heading { font-size: 16px; font-weight: 750; }
+.sim .muted, .edit .muted { font-size: 13px; color: #596e83; }
+.sim .code { border-radius: 11px; background: #1e1e1e; }
+.sim .file-bar { border-radius: 10px 10px 0 0; padding: 7px 13px 7px 17px; background: #273849; }
+.sim .badge { font: 800 13px monospace; color: #86ebc9; }
+.sim .filename { color: #f2f7fc; font-size: 14px; font-weight: bold; }
+.sim .root .file-bar button.flat { color: #d7e5ef; }
+.sim .readonly { color: #b5c9db; font-size: 12px; }
+.sim textview { font: 15px "D2Coding", "DejaVu Sans Mono", "Noto Sans CJK KR", monospace; }
+.sim .metrics { padding: 11px 17px; border-radius: 0 0 10px 10px; background: #273849; }
+.sim .reading { color: #f4f8fb; font: 650 15px monospace; }
+.sim .signals { padding: 14px 19px 15px; min-height: 169px; }
+.sim .phase { font-size: 13px; font-weight: 700; }
+.sim .number { font: 700 21px monospace; color: #142d43; }
+.sim progressbar trough { background: #e4ecf2; min-height: 8px; border-radius: 8px; border: 0; }
+.sim progressbar progress { min-width: 2px; margin: 0; background: #13957b; min-height: 8px; border-radius: 8px; border: 0; }
+.sim .device-top { padding: 9px 13px 9px 17px; }
+.sim .root .device-top button { color: #23567e; }
+.sim listview { background: #ffffff; color: #192d42; }
+.sim listview row { padding: 0; }
+.sim listview row:hover { background: #f2f7fa; }
+.sim listview row:not(:last-child) { border-bottom-color: #e7edf2; }
+.sim .device-row { min-height: 43px; padding: 0 15px 0 17px; }
+.sim .address { font: 700 14px monospace; color: #244961; }
+.sim .value { font: 700 15px monospace; }
+.sim .off { color: #758698; }
+.sim .device-row.columns { background: #f4f7fa; min-height: 35px; border-top: 1px solid #e4ebf0; border-bottom: 1px solid #e4ebf0; }
+.sim .columns label { font: 600 12px "Noto Sans CJK KR", sans-serif; color: #536a7e; }
+.sim .locked { color: #718295; font-size: 12px; }
+.sim .root button.change { min-height: 23px; padding: 3px 11px; font-size: 13px; }
+.sim switch { background: #a1b1c1; border-color: transparent; }
+.sim switch:checked { background: #07806b; }
+.sim switch slider { background: white; border: none; box-shadow: 0 1px 3px alpha(black,0.20); }
+.sim .advice { background: #f0f6fa; color: #36556d; padding: 14px 17px; font-size: 13px; border-radius: 0 0 10px 10px; border-top: 1px solid #dbe6ef; }
+.sim .foot { margin: 0 19px 13px; }
+.sim .foot label { font-size: 12px; }
+.sim .hint { color: #3f5a73; }
+.edit { margin: 20px; }

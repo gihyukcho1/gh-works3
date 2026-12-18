@@ -1,0 +1,10 @@
+Package: gx-monitor
+Version: 0.5.0
+Section: utils
+Priority: optional
+Architecture: all
+Maintainer: GX Monitor Project <gx-monitor@localhost>
+Depends: python3 (>= 3.11), python3-gi, gir1.2-gtk-4.0 (>= 4.10), gir1.2-gtksource-5
+Description: FX5U Structured Text editor, parameter editor and iQ-F device monitor
+ Edit ST and offline FX5U and servo parameter files. Inspect instruction
+ segments and confirm individual FX5U D/M changes over binary SLMP 3E TCP.

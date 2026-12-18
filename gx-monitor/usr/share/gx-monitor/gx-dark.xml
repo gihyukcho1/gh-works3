@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<style-scheme id="gx-dark" name="GX Code Dark" version="1.0">
+  <author>GX Monitor</author>
+  <metadata>
+    <property name="variant">dark</property>
+  </metadata>
+  <color name="canvas" value="#1E1E1E"/>
+  <color name="active" value="#272727"/>
+  <color name="ink" value="#D4D4D4"/>
+  <color name="muted" value="#858585"/>
+  <color name="blue" value="#569CD6"/>
+  <color name="flow" value="#C586C0"/>
+  <color name="device" value="#9CDCFE"/>
+  <color name="type" value="#4EC9B0"/>
+  <color name="number" value="#B5CEA8"/>
+  <color name="string" value="#CE9178"/>
+  <color name="comment" value="#6A9955"/>
+  <color name="call" value="#DCDCAA"/>
+  <style name="text" foreground="ink" background="canvas"/>
+  <style name="selection" foreground="#ffffff" background="#264F78"/>
+  <style name="selection-unfocused" foreground="#eeeeee" background="#3A3D41"/>
+  <style name="cursor" foreground="#F2F2F2"/>
+  <style name="line-numbers" foreground="muted" background="canvas"/>
+  <style name="line-numbers-border" background="canvas"/>
+  <style name="current-line" background="active"/>
+  <style name="current-line-number" foreground="#E0E0E0" background="active" bold="false"/>
+  <style name="bracket-match" foreground="#FFD700" background="#404040"/>
+  <style name="bracket-mismatch" foreground="#FF6464" underline="error"/>
+  <style name="search-match" foreground="#FFFFFF" background="#613E19"/>
+  <style name="def:comment" foreground="comment"/>
+  <style name="def:string" foreground="string"/>
+  <style name="def:keyword" foreground="flow"/>
+  <style name="def:type" foreground="type"/>
+  <style name="def:constant" foreground="device"/>
+  <style name="def:number" foreground="number"/>
+  <style name="def:decimal" foreground="number"/>
+  <style name="def:float" foreground="number"/>
+  <style name="def:boolean" foreground="blue"/>
+  <style name="def:statement" foreground="blue"/>
+  <style name="def:function" foreground="call"/>
+</style-scheme>

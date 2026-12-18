@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language id="st" name="Structured Text" version="2.0" section="Source">
+  <metadata>
+    <property name="globs">*.st;*.ST</property>
+  </metadata>
+  <styles>
+    <style id="comment" name="Comment" map-to="def:comment"/>
+    <style id="string" name="String" map-to="def:string"/>
+    <style id="keyword" name="Keyword" map-to="def:keyword"/>
+    <style id="type" name="Type" map-to="def:type"/>
+    <style id="constant" name="Device" map-to="def:constant"/>
+    <style id="operator" name="Operator" map-to="def:statement"/>
+    <style id="call" name="Instruction" map-to="def:function"/>
+  </styles>
+  <default-regex-options case-sensitive="false"/>
+  <definitions>
+    <context id="st">
+      <include>
+        <context id="line" style-ref="comment" end-at-line-end="true"><start>//</start></context>
+        <context id="block" style-ref="comment"><start>\(\*</start><end>\*\)</end></context>
+        <context id="slash" style-ref="comment"><start>/\*</start><end>\*/</end></context>
+        <context id="literal" style-ref="string"><match>'(?:\$.|[^'$\n])*'|"(?:\$.|[^"$\n])*"</match></context>
+        <context id="flow" style-ref="keyword">
+          <match>\b(IF|THEN|ELSIF|ELSE|END_IF|CASE|OF|END_CASE|FOR|TO|BY|DO|END_FOR|WHILE|END_WHILE|REPEAT|UNTIL|END_REPEAT|EXIT|CONTINUE|RETURN)\b</match>
+        </context>
+        <context id="logic" style-ref="operator"><match>\b(AND|OR|XOR|NOT|MOD|TRUE|FALSE)\b</match></context>
+        <context id="declaration" style-ref="keyword">
+          <match>\b((END_)?(FUNCTION_BLOCK|FUNCTION|PROGRAM|TYPE|STRUCT|VAR)|VAR_(INPUT|OUTPUT|IN_OUT|GLOBAL|TEMP|EXTERNAL)|RETAIN|CONSTANT)\b</match>
+        </context>
+        <context id="type" style-ref="type">
+          <match>\b(BOOL|BYTE|D?WORD|U?D?INT|L?REAL|TIME|DATE|W?STRING|ARRAY)\b</match>
+        </context>
+        <context id="instruction" style-ref="call"><match>\b(OUT_T|OUT_C|SET|RST|PLS|PLF)\b</match></context>
+        <context id="device" style-ref="constant"><match>\b([XY][0-7]+|(S[DM]|[DMRL])[0-9]+|S?[WB][0-9A-F]+|(ST|T|C)([SCN][0-9]+|[0-9]+(\.[SCN])?))\b</match></context>
+        <context ref="def:float"/>
+        <context ref="def:decimal"/>
+      </include>
+    </context>
+  </definitions>
+</language>

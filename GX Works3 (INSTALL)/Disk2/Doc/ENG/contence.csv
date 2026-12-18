@@ -1,0 +1,14 @@
+0,Introduction,00_Introduction.chm,A,http://localhost/
+1,Operating Help (Common),01_Operation001.chm,A,http://localhost/
+2,Operating Help (Simple Project),01_Operation002.chm,A,http://localhost/
+3,Operating Help (Structured Project),01_Operation003.chm,A,http://localhost/
+4,Operating Help (Intelligent Function),01_Operation004.chm,A,http://localhost/
+5,Instruction Help (Common Instructions),02_Command001.chm,A,http://localhost/
+6,Instruction Help (Structured  Common Instructions),02_Command002.chm,A,http://localhost/
+7,Instruction Help (Structured  Application Functions),02_Command003.chm,A,http://localhost/
+8,Special Relay/Register Help,03_TMTD.chm,A,http://localhost/
+9,CPU Error Help,04_CPU_Unit_Err.chm,A,http://localhost/
+10,CPU Module Communication Error Code,05_CPU_Cnct_Err.chm,A,http://localhost/
+11,Changes from GX Developer,06_Changed_GPPW.chm,A,http://localhost/
+12,List of Shortcut Keys,07_ShortcutKey.chm,A,http://localhost/
+13,Registered Trademarks and Trademarks,90_Trademark.chm,A,http://localhost/
