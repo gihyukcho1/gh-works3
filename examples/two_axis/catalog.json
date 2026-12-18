@@ -1,0 +1,10 @@
+{
+  "RD77MS4": {
+    "Pr.9": {"name": "Acceleration time 0", "unit": "ms", "type": "integer"},
+    "Pr.10": {"name": "Deceleration time 0", "unit": "ms", "type": "integer"}
+  },
+  "MR-J4-700B4": {
+    "PB08": {"name": "Position loop gain", "unit": "rad/s", "type": "number"},
+    "PB09": {"name": "Speed loop gain", "unit": "rad/s", "type": "integer"}
+  }
+}

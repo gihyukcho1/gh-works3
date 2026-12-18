@@ -1,0 +1,7 @@
+{
+  "globals": [
+    {"name": "dInput", "type": "DINT", "device": "D6"},
+    {"name": "dOutput", "type": "DINT", "device": "D100"}
+  ],
+  "locals": {"COPY_TEST": []}
+}

@@ -1,0 +1,14 @@
+{
+  "domain": "servo",
+  "source": "example_project",
+  "amplifiers": {
+    "amp_left": {
+      "PB08": 37.0,
+      "PB09": 823
+    },
+    "amp_right": {
+      "PB08": 37.0,
+      "PB09": 823
+    }
+  }
+}

@@ -1,5 +1,40 @@
 # FX5U 오프라인 검증 기록
 
+## 실물 연결 전 검사
+
+저장소 루트에서 다음 명령을 실행합니다. 첫 명령은 CLI와 두 축 수치 모형을 검사합니다. 둘째 명령은 저장소 루트의 FX5U 시뮬레이터 패키지를 임시 폴더에 풀어 검사합니다. 마지막 명령은 새로 빌드한 GX Monitor와 FX5U Simulator를 같은 경로에 설치한 환경에서 실행합니다. 가상 화면에는 `xvfb`, `xauth`, `dbus-run-session`이 필요합니다.
+
+```bash
+/usr/bin/python3 -B -m unittest discover -s tests -p 'test_*.py' -v
+/usr/bin/python3 -B fx5u-sim/verify.py -v
+dbus-run-session -- xvfb-run -a /usr/bin/python3 -B tests/verify_monitor.py -v
+```
+
+| 검사 | 검증 기준 |
+| --- | --- |
+| `tests/test_gx.py` 16건 | 프로젝트 사본과 원본 해시, 라벨과 주소, 축과 앰프 교체, 유효 범위, 잘못된 숫자, 빌드 재현성, 누락 또는 변조된 파일, 미지원 CPU 형식을 검사합니다. FX5U 명령 구간은 5가지 주소 배치에서 각각 71개 입력을 기존 시뮬레이터로 실행해 D 워드 8,000개 전체를 대조합니다. |
+| `fx5u-sim/verify.py` 16건 | 타이머와 카운터, 4축 명령, 동시 지령, 감속 정지, 재기동, 반전, 과속과 스캔 실패 복구를 검사합니다. 속도와 가감속 시간 96개 조합을 두 방향으로 실행합니다. |
+| `tests/verify_monitor.py` 8건 | 기존 XML 및 ST와 기준 바이트, GTK 검토 창과 CLI의 결과, 앰프 25개 형식의 2,821개 항목, PA08 모드에 따른 편집 제한, PID 16개 루프와 4축 설정의 저장 및 재열기를 검사합니다. |
+| `tests/test_coordination.py` 2건 | 명세 12절의 가상 두 축 모형에서 400개 조합 중 144개를 지령 제한으로 제외합니다. 선정에 사용하지 않은 궤적의 종합 점수는 기준 0.139568, 개별 추종 기준 0.101293, 두 축 공동 기준 0.078529입니다. 좌우 응답을 바꿔 대칭성도 검사합니다. |
+
+통신 검사는 테스트가 만든 `127.0.0.1` 임시 포트와 메모리 속 응답만 씁니다. 다른 CPU의 응답, 값 변경, 취소 시에는 쓰기 요청이 0건이어야 합니다. 쓰기 후 응답 유실, PLC 거부, 재조회 실패 또는 불일치 시에는 같은 쓰기를 재전송하지 않습니다. 실제 PLC와 앰프에는 연결하지 않습니다.
+
+**확인하지 못하는 범위**도 있습니다. 합성 GX3 입력은 읽기 코드와 원본 보존을 검사합니다. 실제 iQ-R GX3, CPU가 실행할 전체 프로그램, 실기 펌웨어별 설정 적용·유지 여부는 미확인입니다. 카탈로그에 기록된 값과 허용 범위는 장비에 저장되거나 현재 활성화된 값을 알려 주지 않습니다. 위 수치 모형의 계수는 무차원이며 서보 게인으로 사용할 수 없습니다. 실제 배선과 회전 방향, 엔코더와 부하, 제동·리미트·비상 정지, 간섭, 통신 지연과 스캔 시간은 별도 현장 검증이 필요합니다.
+
+## gx에서 재사용하는 코드와 근거
+
+기존 `fx5u-sim/verify.py`의 출발점은 11건 통과입니다. 다음 표의 Python 패키지는 `gx-monitor/usr/lib/python3/dist-packages/` 아래에 있습니다.
+
+| 경로 | 확인한 동작 |
+| --- | --- |
+| `gxstudio/_editor.py` → `gxst/_gx3.py`, `gxst/_xml.py` | `Editor.load_source`가 `GXProject` 또는 `XMLProgram`으로 본문과 라벨을 읽습니다. `gxtool/_project.py`도 이 두 리더를 호출합니다. `examples/Counter.xml`의 Qty는 D100, InSensor는 X10입니다. |
+| `gxparams/_project.py`, 루트 `gx_catalog.py` | `Parameters.load`, `import_table`, `field`, `problems`와 `parameter_catalog`가 기존 FX5U 및 앰프 설정을 다룹니다. 새 두 축 예제의 모듈 배치와 단위는 예제의 JSON에서만 왔습니다. |
+| `gxst/_parser.py`, `gxst/_compiler.py`, `gxst/_encoder.py` | `parse`와 `encode`를 공유합니다. 기존 F7은 `compile_source`, 새 C0의 DINT 복사는 `gxtool/_plc.py`와 `gxtool/_compiler.py`를 거칩니다. |
+| `fx5u-sim/usr/lib/fx5u-sim/fx5sim/_image.py` | `decode`는 4바이트 스텝 수가 붙은 FX5 명령 구간을 풉니다. GX3의 `_qpg_title`은 이전 빌드 제목 레코드만 확인합니다. 두 경로에서 전체 프로그램 파일을 재구성할 수는 없습니다. |
+| `gx-monitor/usr/bin/gx-monitor`, 시뮬레이터 `fx5sim/_link.py` | 기존 앱의 `Monitor.poll`, `read_devices`, `write_once`와 시뮬레이터의 `LocalLink`가 통신을 담당합니다. `gx`는 이 경로를 호출하지 않습니다. |
+
+`COPY_TEST`는 D6~D7을 D100~D101로 복사하는 합성 입력입니다. FX5UCPU용 C0은 LD SM400과 MOV를 워드마다 한 번씩 내보내고 END로 끝냅니다. `gxtool/_compiler.py`의 별도 디코더가 명령 경계와 피연산자를 IR과 대조합니다. 아래 FX5U 기록은 기존 명령 인코딩의 근거이며 R04CPU나 완전한 프로그램 이미지에 대한 검증을 포함하지 않습니다.
+
 ## 현재 확인할 수 있는 범위
 
 `Counter.st`와 `Counter.xml`의 본문은 같은 로직을 사용합니다. GX Monitor가 생성한 명령 목록을 설치본의 FX5용 변환기에 넣고, 중간 코드와 CPU용 명령 바이트를 비교했습니다. 이 절차는 명령 인코딩을 검증합니다. GX Works3가 ST 원문을 직접 최적화했을 때 생성하는 코드, PLC 스캔에 걸리는 시간, 물리 출력의 동작까지 검증하지는 않습니다.

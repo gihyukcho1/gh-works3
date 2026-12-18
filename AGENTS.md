@@ -20,6 +20,13 @@
 - 정적 분석 요청에서는 코드를 실행하지 않고 소스의 논리와 문법만 검토한다.
 - 요청 없이 테스트, 벤치마크, 기능을 추가하거나 범위를 넓히지 않는다. 필요한 최소 확인만 하고 마친다.
 
+## GX 오프라인 작업
+
+- PLC 프로젝트를 다룰 때는 저장소 루트의 `./gx --json capabilities`를 먼저 확인한다. Python 3.11 이상과 `dpkg-deb`가 있으면 별도 설치 없이 동작한다. GTK, 통신 서비스, GX Works3를 시작할 필요가 없다.
+- `./gx --project 경로 --json capabilities`로 해당 파일의 CPU, 미지원 사유와 가능한 단계를 확인한다. iQ-R의 R04CPU와 iQ-F의 FX5UCPU를 구분한다. 전체 계획은 [GX_CODEX_TOOLCHAIN.md](GX_CODEX_TOOLCHAIN.md), 현재 지원 범위와 명령은 [README](README.md)를 따른다.
+- 원본에서 `inspect`, `symbols`, `refs`로 근거를 찾는다. 새 임시 폴더 아래에 `export` 또는 `param set`으로 사본을 만든다. ST와 라벨은 사본에서만 편집한다. `validate --level project`와 `diff`로 결과를 확인한다.
+- 종료 코드와 JSON의 `status`, `diagnostics`, `last_completed_stage`를 함께 읽는다. `partial`이면 생성된 중간 파일과 부족한 근거를 구분해 보고한다. 예제와 중간 산출물을 설비에 전송하지 않는다.
+
 ## 구현 규칙
 
 - 오류를 숨기는 우회 경로나 대체 동작을 만들지 않는다. 문제가 있으면 명시적으로 예외를 발생시킨다.

@@ -88,6 +88,7 @@ def build():
         (docs / "examples").mkdir()
         for name in ("Counter.st", "Counter.xml", "Counter.pcode", "Counter.fx5code"):
             shutil.copyfile(Path("examples") / name, docs / "examples" / name)
+        shutil.copytree("examples/two_axis", docs / "examples/two_axis")
         for name in ("README.md", "OFFLINE.md", "gx-monitor-preview.png", "gx-parameters-preview.png", "gx-pid-preview.png", "gx-servo-preview.png", "gx-pins-preview.png"):
             shutil.copyfile(name, docs / name)
         parser = package / "usr/lib/python3/dist-packages/gxst/grammar.z"

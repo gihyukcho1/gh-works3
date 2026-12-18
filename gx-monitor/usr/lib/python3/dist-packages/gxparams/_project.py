@@ -2,7 +2,7 @@
 import json
 import re
 import zlib
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from ipaddress import IPv4Address
 from pathlib import Path
 
@@ -37,7 +37,7 @@ def _servo_value(field, text):
         return
     value = _numeric(text)
     places = max(-Decimal(v).as_tuple().exponent for pair in field["limits"] for v in pair)
-    if -value.normalize().as_tuple().exponent > places:
+    if len(text.partition(".")[2].rstrip("0")) > places:
         raise ValueError(f"소수점 이하 {places}자리까지 입력하세요.")
     if not any(Decimal(low) <= value <= Decimal(high) for low, high in field["limits"]):
         raise ValueError("앰프의 설정 범위를 벗어났습니다.")
@@ -63,7 +63,10 @@ def check_value(field, text):
     elif kind in ("Integer", "UInteger", "TimeSpan", "PIDNumber"):
         low, high, step = field["limits"]
         factor = field["scale"]
-        value = _numeric(text) * factor
+        value = _numeric(text)
+        with localcontext() as context:
+            context.prec = len(text) + len(str(factor))
+            value *= factor
         if not low <= value <= high or value != value.to_integral_value():
             raise ValueError(f"{Decimal(low) / factor} ~ {Decimal(high) / factor} 범위로 입력하세요.")
         if step and value % step:

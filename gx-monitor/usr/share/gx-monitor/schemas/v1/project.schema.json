@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gx project v1 — select the file name under $defs for a single document",
+  "type": "object",
+  "anyOf": [
+    {"$ref": "#/$defs/hardware.json"}, {"$ref": "#/$defs/manifest.json"},
+    {"$ref": "#/$defs/build.json"}, {"$ref": "#/$defs/labels.json"},
+    {"$ref": "#/$defs/motion.json"}, {"$ref": "#/$defs/servo.json"}, {"$ref": "#/$defs/catalog.json"}
+  ],
+  "$defs": {
+    "name": {"type": "string", "minLength": 1},
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "controller": {
+      "type": "object", "required": ["id", "model"],
+      "properties": {"id": {"$ref": "#/$defs/name"}, "model": {"$ref": "#/$defs/name"}}
+    },
+    "hardware.json": {
+      "type": "object", "required": ["schema_version", "cpu"],
+      "properties": {
+        "schema_version": {"const": 1}, "example_only": {"type": "boolean"},
+        "cpu": {"$ref": "#/$defs/controller"},
+        "motion_modules": {"type": "array", "items": {"$ref": "#/$defs/controller"}},
+        "axes": {"type": "array", "items": {
+          "type": "object", "required": ["id", "motion_module", "axis_no", "amplifier", "motor"],
+          "properties": {
+            "id": {"$ref": "#/$defs/name"}, "motion_module": {"$ref": "#/$defs/name"},
+            "axis_no": {"type": "integer", "minimum": 1}, "amplifier": {"$ref": "#/$defs/controller"},
+            "motor": {"type": "object", "required": ["model"], "properties": {"model": {"$ref": "#/$defs/name"}}}
+          }
+        }}
+      }
+    },
+    "manifest.json": {
+      "type": "object",
+      "required": ["schema_version", "project_id", "source_format", "original_sha256", "object_paths", "unsupported"],
+      "properties": {
+        "schema_version": {"const": 1}, "project_id": {"$ref": "#/$defs/name"},
+        "source_format": {"$ref": "#/$defs/name"}, "original_sha256": {"$ref": "#/$defs/digest"},
+        "review_only": {"type": "boolean"}, "catalog_sha256": {"$ref": "#/$defs/digest"},
+        "catalog_version": {"$ref": "#/$defs/name"},
+        "object_paths": {"type": "object", "additionalProperties": {"$ref": "#/$defs/name"}},
+        "unsupported": {"type": "array", "items": {"type": "string"}}
+      },
+      "if": {"required": ["review_only"], "properties": {"review_only": {"const": true}}},
+      "else": {"required": ["catalog_sha256", "catalog_version"]}
+    },
+    "build.json": {
+      "type": "object", "required": ["cpu_id", "labels", "programs"],
+      "properties": {
+        "cpu_id": {"$ref": "#/$defs/name"}, "labels": {"$ref": "#/$defs/name"},
+        "programs": {"type": "array", "minItems": 1, "items": {
+          "type": "object", "required": ["name", "language", "execution", "body"],
+          "properties": {
+            "name": {"$ref": "#/$defs/name"}, "language": {"$ref": "#/$defs/name"},
+            "body": {"$ref": "#/$defs/name"}, "execution": {"$ref": "#/$defs/name"}
+          }
+        }}
+      }
+    },
+    "label": {
+      "type": "object", "required": ["name", "type"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"}, "type": {"enum": ["BOOL", "INT", "DINT"]},
+        "device": {"$ref": "#/$defs/name"}, "comment": {"type": "string"}
+      }
+    },
+    "labels.json": {
+      "type": "object", "required": ["globals", "locals"],
+      "properties": {
+        "globals": {"type": "array", "items": {"$ref": "#/$defs/label", "required": ["device"]}},
+        "locals": {"type": "object", "additionalProperties": {"type": "array", "items": {"$ref": "#/$defs/label"}}}
+      }
+    },
+    "motion.json": {
+      "type": "object", "required": ["domain", "modules"],
+      "properties": {
+        "domain": {"const": "motion"},
+        "modules": {"type": "object", "additionalProperties": {
+          "type": "object", "required": ["common", "axes"],
+          "properties": {"common": {"type": "object"}, "axes": {"type": "object", "additionalProperties": {"type": "object"}}}
+        }}
+      }
+    },
+    "servo.json": {
+      "type": "object", "required": ["domain", "amplifiers"],
+      "properties": {
+        "domain": {"const": "servo"},
+        "amplifiers": {"type": "object", "additionalProperties": {"type": "object"}}
+      }
+    },
+    "catalog.json": {
+      "type": "object", "additionalProperties": {"type": "object", "additionalProperties": {
+        "type": "object", "required": ["name", "unit", "type"],
+        "properties": {
+          "name": {"$ref": "#/$defs/name"}, "unit": {"$ref": "#/$defs/name"},
+          "type": {"enum": ["integer", "number"]}, "domain": {"enum": ["motion", "servo"]},
+          "min": {"type": "number"}, "max": {"type": "number"}
+        }
+      }}
+    }
+  }
+}

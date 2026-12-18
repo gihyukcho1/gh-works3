@@ -1,0 +1,10 @@
+{
+  "globals": [
+    {"name": "dRightCommand", "type": "DINT", "device": "D6", "comment": "Illustrative signed input spanning D6 and D7."}
+  ],
+  "locals": {
+    "MAIN": [
+      {"name": "dCommandCopy", "type": "DINT"}
+    ]
+  }
+}

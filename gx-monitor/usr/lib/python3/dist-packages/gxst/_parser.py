@@ -1,8 +1,10 @@
 """GX Works3 ST body syntax on the user-supplied GOLD tables."""
+import hashlib
 import json
 import re
 import zlib
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 
@@ -20,9 +22,50 @@ class Node:
     parts: list
 
 
-_NAMES, _DFA, _RULES, _STATES = json.loads(zlib.decompress(Path(__file__).with_name("grammar.z").read_bytes()))
-_SYMBOL = {name: i for i, name in enumerate(_NAMES)}
-_STATES = [{int(key): action for key, action in state.items()} for state in _STATES]
+GRAMMAR_SHA256 = "06a705ce525e73b4cfd029ca42c5fb0e09d5d8c64fec3a19281312f74d334072"
+
+
+def _grammar():
+    table = Path(__file__).with_name("grammar.z")
+    if table.is_file():
+        return table.read_bytes()
+
+    # The source tree keeps the generated grammar in its local release archive.
+    import io
+    import subprocess
+    import tarfile
+
+    package = table.parents[5]
+    if package.name != "gx-monitor":
+        raise FileNotFoundError(table)
+    release = package.parent / "gx-monitor_0.5.0_all.deb"
+    try:
+        archive = subprocess.check_output(["dpkg-deb", "--fsys-tarfile", release], stderr=subprocess.PIPE)
+        with tarfile.open(fileobj=io.BytesIO(archive)) as files:
+            return files.extractfile("./usr/lib/python3/dist-packages/gxst/grammar.z").read()
+    except (OSError, subprocess.CalledProcessError, tarfile.TarError, KeyError) as error:
+        raise OSError(f"ST 문법을 읽으려면 dpkg-deb와 {release.name} 파일을 확인하세요.") from error
+
+
+@cache
+def _tables():
+    try:
+        data = zlib.decompress(_grammar())
+    except zlib.error as error:
+        raise OSError("손상된 ST 문법 테이블입니다.") from error
+    if hashlib.sha256(data).hexdigest() != GRAMMAR_SHA256:
+        raise OSError("GX Monitor 0.5.0 ST 문법 테이블의 SHA-256이 다릅니다.")
+    names, dfa, rules, states = json.loads(data)
+    symbols = {name: i for i, name in enumerate(names)}
+    states = [{int(key): action for key, action in state.items()} for state in states]
+    return names, dfa, rules, symbols, states
+
+
+def check_grammar():
+    _tables()
+    return GRAMMAR_SHA256
+
+
 _COMMENT = re.compile(r"//[^\r\n]*|\(\*.*?\*\)|/\*.*?\*/", re.S)
 _TIME = re.compile(r"T(?:IME)?#|[+-]|[0-9]+(?:\.[0-9]+)?|MS|[DHMS_]", re.I)
 _UNIT = {"D": "Days", "H": "Hours", "M": "Minutes", "S": "Seconds", "MS": "Milliseconds", "_": "Underscore"}
@@ -45,7 +88,7 @@ def _time_tokens(text, offset):
         pos = part.end()
 
 
-def _tokens(source):
+def _tokens(source, names, dfa):
     yield Node("ParseProgram", 0, "", [])
     start = 0
     while start < len(source):
@@ -60,12 +103,12 @@ def _tokens(source):
             char = source[pos]
             if ord(char) > 255 and (char.isidentifier() or source[start] in "'\""):
                 char = "Q"
-            transitions = _DFA[state][1]
+            transitions = dfa[state][1]
             if char not in transitions:
                 break
             state = transitions[char]
-            if _DFA[state][0] is not None:
-                kind = _NAMES[_DFA[state][0]]
+            if dfa[state][0] is not None:
+                kind = names[dfa[state][0]]
                 end = pos + 1
         if end == start:
             raise STError(start, f"인식할 수 없는 문자 {source[start]!r}")
@@ -102,13 +145,14 @@ def _reduce(name, parts, offset):
 
 def parse(source):
     """Parse one GX Works3 program body and retain character offsets for GTK."""
+    names, dfa, rules, symbols, table = _tables()
     states, nodes = [0], []
-    for token in _tokens(source):
-        lookahead = _SYMBOL[token.kind]
+    for token in _tokens(source, names, dfa):
+        lookahead = symbols[token.kind]
         while True:
-            actions = _STATES[states[-1]]
+            actions = table[states[-1]]
             if lookahead not in actions:
-                expected = [_NAMES[s] for s in actions if s < 153]
+                expected = [names[s] for s in actions if s < 153]
                 near = "소스 끝" if token.kind == "EOF" else repr(token.text[:30])
                 hints = [s for s in (";", ":=", "THEN", "DO", "OF", "TO", ")", "]", "END_IF", "END_CASE", "END_FOR", "END_WHILE", "UNTIL", "END_REPEAT") if s in expected]
                 if ";" in hints and token.kind in ("EOF", "ELSE", "END_IF", "ELSIF", "END_CASE", "END_FOR", "END_WHILE", "UNTIL", "Identifier"):
@@ -124,12 +168,12 @@ def parse(source):
                 return nodes[0]
             if operation != 2:
                 raise RuntimeError("ST 구문 분석 테이블의 동작이 올바르지 않습니다.")
-            lhs, count = _RULES[index]
+            lhs, count = rules[index]
             parts = nodes[len(nodes)-count:]
             del nodes[len(nodes)-count:]
             del states[len(states)-count:]
-            nodes.append(_reduce(_NAMES[lhs], parts, token.offset))
-            goto, state = _STATES[states[-1]][lhs]
+            nodes.append(_reduce(names[lhs], parts, token.offset))
+            goto, state = table[states[-1]][lhs]
             if goto != 3:
                 raise RuntimeError("ST 구문 분석 테이블의 전이 오류")
             states.append(state)

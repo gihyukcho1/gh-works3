@@ -1,4 +1,67 @@
-# GX Monitor 0.5.0
+# GX 도구와 GX Monitor
+
+Codex에서 미쓰비시 PLC 프로젝트를 다룰 때는 저장소 루트의 `./gx`를 사용합니다. **PLC 연결 없이** 저장된 ST와 라벨을 찾고, 설정 변경을 별도 폴더에 만든 뒤 차이를 확인할 수 있습니다. 사람이 검토할 때는 새로 빌드한 GX Monitor의 **프로젝트 검토**에서 원본 폴더와 변경본을 차례로 엽니다.
+
+## Codex로 시작하기
+
+이 저장소를 연 Codex에 “`examples/two_axis`에서 D7을 읽는 곳을 찾고 오른쪽 축의 가속 시간만 1200 ms로 바꿔 줘. 사본을 검사하고 차이를 보여 줘”라고 요청할 수 있습니다.
+
+Ubuntu 또는 Debian의 `/usr/bin/python3` 3.11 이상과 `dpkg-deb`로 실행합니다. 처음 실행할 때도 설치, 화면, 네트워크가 필요 없습니다. 소스에서 실행하면 저장소에 있는 `gx-monitor_0.5.0_all.deb`에서 ST 문법 데이터만 읽고 SHA-256을 확인합니다. 새로 빌드한 패키지에는 문법과 `/usr/bin/gx`가 들어 있습니다. 기존 배포 파일은 그대로 유지했습니다.
+
+```bash
+set -eu
+base=examples/two_axis
+work=$(mktemp -d)
+./gx --json capabilities
+./gx --project "$base" --json refs D7
+./gx --project "$base" --json param set motion drive_right Pr.9 1200 --unit ms --out "$work/candidate"
+./gx --project "$work/candidate" --json validate --level project
+./gx --json diff "$base" "$work/candidate"
+```
+
+`D7`은 `dRightCommand`의 상위 워드입니다. `plc/MAIN.st` 2행에서 읽습니다. 예제의 오른쪽 축은 `motion0` 2축이고 변경 대상은 `motion.json`의 `Pr.9`입니다. 앰프 `amp_right`의 `PB09`는 823 rad/s로 유지됩니다. 모든 값과 연결은 가상 예제입니다.
+
+검사가 통과해도 `validate` 결과의 `unverified`를 확인하세요. 예제 카탈로그에는 설정값 상·하한이 없습니다. 이런 항목에는 `catalog_range_complete=false`가 표시됩니다. [실물 연결 전 검사와 한계](OFFLINE.md#실물-연결-전-검사)를 참고하세요.
+
+### 실제 파일 검토
+
+```bash
+work=$(mktemp -d)
+./gx --project examples/Counter.xml --json inspect
+./gx --project examples/Counter.xml --json export --out "$work/review"
+./gx --project "$work/review" --json symbols
+./gx --project "$work/review" --json plc show Counter
+```
+
+보호되지 않은 FX5U `.gx3`, IEC 61131-10 XML, UTF-8 ST는 검토용으로 가져옵니다. 원본 바이트는 `preserved/`에 보관합니다. 확인할 수 없는 CPU, 실행 순서, 라벨과 모듈 정보는 `inspect` 결과에서 확인하세요. iQ-R `.gx3`는 아직 해석하지 못합니다.
+
+### CPU별 오프라인 빌드
+
+| 대상 | 검사와 시뮬레이션 | 생성 가능한 파일 | 추가로 필요한 근거 |
+| --- | --- | --- | --- |
+| iQ-R R04CPU | ST 검사와 중간 표현(IR) 실행 | `program.ir.json` | 피연산자, 폭, END를 독립적으로 확인한 R04CPU 복사 명령 |
+| iQ-F FX5UCPU | ST 검사, IR 및 FX5 명령 실행 | IR, `code.bin`, `listing.txt` | 같은 CPU의 프로그램 파일과 섹션 위치, 길이, 무결성 필드 |
+
+두 대상 모두 scan 프로그램 하나에서 명시적으로 할당된 전역 DINT 사이의 순차 복사를 처리합니다. R04CPU의 D0~D1023은 이 예제에 정한 검사 범위입니다. FX5UCPU는 기본 D0~D7999를 사용합니다. `two_axis`의 지역 라벨은 미할당 상태라서 검사와 조회까지만 됩니다. 빌드는 주소가 있는 별도 `COPY_TEST`로 확인합니다.
+
+```bash
+work=$(mktemp -d)
+./gx --json target list
+./gx --project tests/fixtures/copy_i32 --json build --target R04CPU --emit ir --out "$work/r"
+./gx --project tests/fixtures/copy_i32_fx5u --json build --target FX5UCPU --emit code --out "$work/f"
+./gx --json artifact inspect "$work/f"
+./gx --json simulate --build "$work/r" --engine ir --case tests/fixtures/vectors.json --out "$work/r-run"
+./gx --json simulate --build "$work/f" --engine target --case tests/fixtures/vectors.json --out "$work/f-run"
+/usr/bin/python3 -B tests/test_gx.py -v
+```
+
+FX5의 `code.bin`은 16비트 명령 워드만 포함합니다. 기존 `.fx5code`의 4바이트 스텝 수는 제외됩니다. 한 DINT를 두 번의 MOV로 복사하므로 두 명령 사이에 입력이 바뀌지 않아야 합니다. 실제 CPU에서의 원자성은 검증하지 않았습니다.
+
+`build`의 기본값인 `--emit image`는 두 CPU 모두 종료 코드 4와 `status=partial`을 반환합니다. 검증한 중간 파일만 남기며 `program.bin`은 만들지 않습니다. `compiled`와 `transfer_eligible`은 항상 거짓입니다. 지원 여부는 `./gx --project 경로 --json capabilities`, 사용법은 `./gx --help`로 확인합니다. 전역 옵션은 명령 앞에 둡니다. `--out`에는 원본 폴더 밖의 새 경로를 지정합니다.
+
+[v1 JSON 스키마](gx-monitor/usr/share/gx-monitor/schemas/v1/)는 현재 지원하는 파일과 명령 결과에 적용됩니다. [구현 명세](GX_CODEX_TOOLCHAIN.md)에는 향후 단계도 포함되어 있습니다. 현 단계의 `gx`에는 장비 접속, 로봇 운전, 프로그램 전송 명령이 없습니다.
+
+## GX Monitor 0.5.0
 
 Ubuntu 26.04에서 Mitsubishi MELSEC iQ-F **FX5UCPU**의 ST 코드와 파라미터를 편집하고 디바이스 값을 주기적으로 읽습니다. D 레지스터는 16비트 정수 또는 연속 2워드의 32비트 정수로, M 릴레이는 한 비트씩 변경할 수 있습니다. Windows, Wine, GX Works3 설치 없이 실행합니다.
 

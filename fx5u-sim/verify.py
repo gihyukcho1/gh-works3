@@ -1,11 +1,13 @@
 """Run regression checks on the .deb without installing it or connecting to a PLC."""
 import importlib
 import json
+import random
 import socket
 import struct
 import subprocess
 import sys
 import unittest
+from itertools import product
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -164,6 +166,99 @@ class SimulatorChecks(unittest.TestCase):
         self.scan(cpu, 31)
         self.assertEqual(self.read(cpu, "M0 M1 SM8329 SM5516"), [0, 1, 1, 0])
         self.assertTrue(0 < cpu.axes[1].position < 4000)
+
+    def test_profile_conflicts_and_disabled_axis(self):
+        for config in [
+            {1101: 2, 1103: 1}, {1102: 2, 1104: 1}, {1103: 2},
+            {1205: 0}, {1205: 200001}, {1205: 1000, 1209: 1001},
+            {1213: 32768}, {1217: -1}, {1101: 1, 1117: 2},
+        ]:
+            with self.subTest(config=config), self.assertRaises(ValueError):
+                self.sim.Profile(self.axis_file(config))
+        cpu = self.program("D1 := 5; DRVA(X0, 10, 1000, K1, M0);")
+        cpu.reset(cpu.program, self.sim.Profile(None))
+        self.write(cpu, X0=1)
+        with self.assertRaisesRegex(ValueError, "미사용"):
+            cpu.step()
+        self.assertEqual(self.read(cpu, "D1 SD420 SM5516 M0"), [0, 0, 0, 0])
+
+    def test_motion_operands_and_rollback(self):
+        for source in [
+            "DDRVA(X0,D7999,D20,K1,M0);", "DDRVA(X0,D10,D7999,K1,M0);",
+            "DRVI(X0,20,50,K5,M0);", "DRVI(X0,20,50,K1,M7679);",
+            "M101 := DRVA(X0,10,20,K1,M100);",
+        ]:
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                self.program(source)
+        cpu = self.program("D1 := D1 + 1; DDRVI(X0,D10,D20,K1,M0);")
+        self.write(cpu, X0=1, D10=30000, D20=1000)
+        self.scan(cpu, 50)
+        self.write(cpu, D20=3393, D21=3)
+        before = self.read(cpu, "D1 SD420 SD5500 SD5504 SM5516 M0 M1")
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, "200000"):
+                cpu.step()
+            self.assertEqual(self.read(cpu, "D1 SD420 SD5500 SD5504 SM5516 M0 M1"), before)
+            self.assertEqual(cpu.axes[1].position, before[2])
+        cpu.reset(cpu.program, cpu.profile)
+        self.assertEqual(self.read(cpu, "D1 SD420 SD5500 SD5504 SM5516 M0 M1"), [0] * 7)
+
+    def test_maximum_bias_and_both_directions(self):
+        cpu = self.program("DDRVA(X0,D10,D20,K1,M10);")
+        profile = self.sim.Profile(self.axis_file({1101: 1, 1205: 2000, 1209: 200, 1213: 100, 1217: 200}))
+        for target in (-800, 800):
+            for speed, expected in [(1, 200), (5000, 2000)]:
+                cpu.reset(cpu.program, profile)
+                self.write(cpu, X0=1, D10=target, D11=target >> 16, D20=speed)
+                peak = previous = 0
+                for _ in range(450):
+                    cpu.step()
+                    axis = cpu.axes[1]
+                    self.assertLessEqual(previous, abs(axis.position))
+                    self.assertLessEqual(abs(axis.position), abs(target))
+                    self.assertGreaterEqual(axis.position * target, 0)
+                    previous, peak = abs(axis.position), max(peak, axis.speed)
+                    if not axis.moving:
+                        break
+                self.assertEqual((axis.position, peak), (target, expected))
+                self.assertEqual(self.read(cpu, "SD5500 SD5501 SD5504 SM5516 M10 M11"), [target & 65535, (target >> 16) & 65535, 0, 0, 1, 0])
+
+    def test_pulse_profiles(self):
+        cpu = self.program("DDRVA(X0,D0,D2,K1,M0);")
+        rng = random.Random(528)
+        for limit, bias, rise, fall in product([2000, 200000], [0, 100, 2000], [0, 1, 100, 350], [0, 1, 200, 450]):
+            profile = self.sim.Profile(self.axis_file({1101: 1, 1205: limit, 1209: bias, 1213: rise, 1217: fall}))
+            for sign in (-1, 1):
+                target = sign * rng.randint(1, 3500)
+                speed = rng.randint(1000, 200000)
+                with self.subTest(settings=profile.axes[1], target=target, speed=speed):
+                    cpu.reset(cpu.program, profile)
+                    self.write(cpu, X0=1, D0=target & 65535, D1=target >> 16, D2=speed & 65535, D3=speed >> 16)
+                    previous = 0
+                    for _ in range(480):
+                        cpu.step()
+                        axis = cpu.axes[1]
+                        self.assertTrue(0 <= axis.speed <= limit + 1e-6)
+                        self.assertTrue(previous <= sign * axis.position <= abs(target))
+                        previous = sign * axis.position
+                        if not axis.moving:
+                            break
+                    self.assertEqual((axis.position, axis.moving, axis.speed), (target, False, 0))
+                    self.assertEqual(self.read(cpu, "M0 M1 SM5516"), [1, 0, 0])
+
+    def test_abort_and_rearm(self):
+        cpu = self.program("DRVA(X0,4000,1000,K1,M0);")
+        self.write(cpu, X0=1)
+        self.scan(cpu, 101)
+        self.assertEqual(self.read(cpu, "SD5500 SD5504"), [850, 1000])
+        self.write(cpu, X0=0)
+        self.scan(cpu, 31)
+        self.assertEqual(self.read(cpu, "SD5500 SD5504 SM5516 M0 M1"), [1010, 0, 0, 0, 1])
+        self.scan(cpu, 10)
+        self.assertEqual(self.read(cpu, "SD5500 SM5500"), [1010, 0])
+        self.write(cpu, X0=1)
+        self.scan(cpu, 350)
+        self.assertEqual(self.read(cpu, "SD5500 SM5516 M0 M1"), [4000, 0, 1, 0])
 
     def test_slmp_word_pair_and_rejected_write(self):
         cpu = self.program("M0 := X0;")

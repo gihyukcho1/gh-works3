@@ -14,6 +14,10 @@ _NS = "www.iec.ch/public/TC65SC65BWG7TF10"
 _XSI = "http://www.w3.org/2001/XMLSchema-instance"
 
 
+def reserved_label(name):
+    return _RESERVED.fullmatch(name.upper()) is not None
+
+
 def export_program(name, source, labels):
     if not name.isidentifier():
         raise ValueError("파일 이름에 프로그램 이름을 사용하세요. 예) Main.xml")
@@ -120,7 +124,7 @@ class XMLProgram:
             name = name.strip()
             key = name.upper()
             address = address.strip().upper()
-            if not sep or not name.isidentifier() or _RESERVED.fullmatch(key) or not DIRECT.fullmatch(address):
+            if not sep or not name.isidentifier() or reserved_label(name) or not DIRECT.fullmatch(address):
                 raise ValueError(f"{number}행 · 라벨과 직접 주소를 확인하세요. 예) Qty = D100")
             if key in direct or (key in self.labels and self.labels[key] is None):
                 raise ValueError(f"{number}행 · 이미 선언된 이름입니다. {name}")

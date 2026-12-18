@@ -1,0 +1,7 @@
+{
+  "cpu_id": "cpu0",
+  "labels": "labels.json",
+  "programs": [
+    {"name": "COPY_TEST", "language": "ST", "body": "COPY_TEST.st", "execution": "scan"}
+  ]
+}

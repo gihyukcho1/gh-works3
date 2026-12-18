@@ -1,0 +1,19 @@
+{
+  "domain": "motion",
+  "source": "example_project",
+  "modules": {
+    "motion0": {
+      "common": {},
+      "axes": {
+        "drive_left": {
+          "Pr.9": 1000,
+          "Pr.10": 1000
+        },
+        "drive_right": {
+          "Pr.9": 1000,
+          "Pr.10": 1000
+        }
+      }
+    }
+  }
+}

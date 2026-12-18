@@ -100,6 +100,10 @@ def _build_titles(archive, blocks):
     return titles
 
 
+class UnsupportedGXProject(ValueError):
+    pass
+
+
 def _project_files(archive):
     names = archive.namelist()
     if len(names) != len(set(names)) or any(entry.flag_bits & 1 for entry in archive.infolist()):
@@ -112,9 +116,9 @@ def _project_files(archive):
         raise ValueError("GX3 프로젝트 설정이 하나 필요합니다.")
     cpu = settings[0].attrib
     if cpu["Unit"] != "FX5U" or cpu["UnitId"] != "528":
-        raise ValueError("FX5UCPU 프로젝트만 가져올 수 있습니다.")
+        raise UnsupportedGXProject(f"FX5UCPU 프로젝트만 가져올 수 있습니다. {cpu['Unit']} (ID {cpu['UnitId']})")
     if cpu["Keyword"] or ("ArchiveType" in cpu and cpu["ArchiveType"] != "0"):
-        raise ValueError("보호되지 않은 일반 GX3 프로젝트만 지원합니다.")
+        raise UnsupportedGXProject("보호되지 않은 일반 GX3 프로젝트만 지원합니다.")
     return names
 
 

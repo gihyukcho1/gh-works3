@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gx C0 offline build.json",
+  "type": "object",
+  "required": ["schema_version", "compiler", "grammar_sha256", "build_key", "project_revision", "target", "flags",
+               "inputs", "outputs", "last_completed_stage", "code_generated", "compiled", "image_generated", "transfer_eligible"],
+  "properties": {
+    "schema_version": {"const": 1}, "compiler": {"type": "string"},
+    "grammar_sha256": {"$ref": "#/$defs/digest"}, "build_key": {"$ref": "#/$defs/digest"},
+    "project_revision": {"$ref": "#/$defs/digest"}, "target": {"$ref": "#/$defs/target"},
+    "flags": {
+      "type": "object", "required": ["optimize", "emit"],
+      "properties": {"optimize": {"const": false}, "emit": {"enum": ["ir", "code", "image"]}}
+    },
+    "inputs": {"$ref": "#/$defs/hashes"}, "outputs": {"$ref": "#/$defs/hashes"},
+    "last_completed_stage": {"enum": ["ir", "code"]}, "code_generated": {"type": "boolean"},
+    "compiled": {"const": false}, "image_generated": {"const": false}, "transfer_eligible": {"const": false}
+  },
+  "if": {"properties": {"code_generated": {"const": true}}},
+  "then": {
+    "properties": {
+      "last_completed_stage": {"const": "code"},
+      "target": {"properties": {"model": {"const": "FX5UCPU"}}},
+      "outputs": {"required": ["code.bin", "listing.txt"]}
+    }
+  },
+  "else": {"properties": {"last_completed_stage": {"const": "ir"}}},
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "hashes": {"type": "object", "additionalProperties": {"$ref": "#/$defs/digest"}},
+    "target": {
+      "type": "object",
+      "required": ["family", "model", "profile", "revision", "d_words", "memory_rule", "instruction_set",
+                   "container", "word_order", "subset", "evidence", "emit_ir", "emit_code", "emit_image",
+                   "transfer_eligible", "hardware_verified"],
+      "properties": {
+        "profile": {"type": "string"}, "revision": {"type": "string"}, "memory_rule": {"type": "string"},
+        "instruction_set": {"type": "string"}, "container": {"const": "unverified"}, "word_order": {"type": "string"},
+        "evidence": {"type": "string"}, "subset": {"type": "string"},
+        "emit_ir": {"const": "available"}, "emit_image": {"const": "unverified"},
+        "transfer_eligible": {"const": false}, "hardware_verified": {"const": false}
+      },
+      "oneOf": [
+        {"properties": {"family": {"const": "iQ-R"}, "model": {"const": "R04CPU"}, "d_words": {"const": 1024}, "emit_code": {"const": "unverified"}}},
+        {"properties": {"family": {"const": "iQ-F"}, "model": {"const": "FX5UCPU"}, "d_words": {"const": 8000}, "emit_code": {"const": "available"}}}
+      ]
+    },
+    "case": {
+      "type": "object", "required": ["schema_version", "inputs"],
+      "properties": {
+        "schema_version": {"const": 1},
+        "inputs": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}}
+      }
+    },
+    "operand": {
+      "type": "object", "required": ["name", "storage", "devices", "path", "line", "column"],
+      "properties": {
+        "name": {"type": "string"}, "storage": {"const": "device"},
+        "devices": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "string", "pattern": "^D[0-9]+$"}}
+      }
+    },
+    "ir": {
+      "type": "object", "required": ["schema_version", "target", "program", "execution", "operations", "end_program"],
+      "properties": {
+        "schema_version": {"const": 1}, "target": {"enum": ["R04CPU", "FX5UCPU"]},
+        "program": {"type": "string"}, "execution": {"const": "scan"}, "end_program": {"const": true},
+        "operations": {"type": "array", "minItems": 1, "items": {
+          "type": "object", "required": ["op", "width_bits", "signed", "source", "destination", "span"],
+          "properties": {
+            "op": {"const": "copy_i32"}, "width_bits": {"const": 32}, "signed": {"const": true},
+            "source": {"$ref": "#/$defs/operand"}, "destination": {"$ref": "#/$defs/operand"},
+            "span": {"type": "object", "required": ["path", "line", "column", "end_line", "end_column"]}
+          }
+        }}
+      }
+    }
+  }
+}

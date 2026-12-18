@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "example_only": true,
+  "cpu": {
+    "id": "cpu0",
+    "model": "FX5UCPU"
+  },
+  "motion_modules": [],
+  "axes": []
+}
