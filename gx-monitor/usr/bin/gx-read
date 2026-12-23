@@ -1,0 +1,93 @@
+#!/usr/bin/python3
+import argparse
+from datetime import datetime
+from ipaddress import IPv4Address
+import json
+from pathlib import Path
+import socket
+import struct
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib/python3/dist-packages"))
+
+from gxread import D_WORDS, DInt, PLCError, parse_ranges, read_devices, receive
+from gxst import Operand
+
+
+# FX5 dedicated pattern. Each entry gives the Modbus start address and point count.
+MAPPING = {"D": (0, D_WORDS), "SD": (20480, 10000), "M": (8192, 7680), "SM": (20480, 2048)}
+
+
+def modbus_address(start, count):
+    if start.kind not in MAPPING:
+        raise ValueError(f"{start} is outside the FX5 Modbus map. Module buffers require a configured binary SLMP port or a PLC mapping.")
+    base, size = MAPPING[start.kind]
+    if start.value + count > size:
+        raise ValueError(f"{start} plus {count} points exceeds {start.kind}{size - 1}.")
+    return base + start.value
+
+
+def read_modbus(sock, tx, start, count, address):
+    function = 1 if start.bit else 3
+    size = (count + 7) // 8 if start.bit else count * 2
+    sock.sendall(struct.pack(">HHHBBHH", tx, 0, 6, 1, function, address, count))
+    reply, protocol, length, unit = struct.unpack(">HHHB", receive(sock, 7))
+    if (reply, protocol, unit) != (tx, 0, 1) or length not in (3, size + 3):
+        raise ValueError("Invalid Modbus TCP header.")
+    data = receive(sock, length - 1)
+    if data[0] == function | 0x80 and length == 3:
+        raise PLCError(f"Modbus exception 0x{data[1]:02X}")
+    if length != size + 3 or data[:2] != bytes((function, size)):
+        raise ValueError("Invalid Modbus function or byte count.")
+    if start.bit:
+        return [(data[2 + i // 8] >> (i % 8)) & 1 for i in range(count)]
+    if isinstance(start, DInt):
+        low, high = struct.unpack(">Hh", data[2:])
+        return (high << 16 | low,)
+    return struct.unpack(f">{count}H", data[2:])
+
+
+def snapshot(endpoint, modbus, devices):
+    host, _, port = endpoint.partition(":")
+    if not port.isascii() or not port.isdecimal() or not 1 <= int(port) <= 65535:
+        raise ValueError("Specify IPv4:port. Use the TCP port configured for the selected protocol.")
+    ranges = parse_ranges(",".join(devices), ())
+    addresses = [modbus_address(start, count) for start, count in ranges] if modbus else []
+    values = {}
+    with socket.create_connection((str(IPv4Address(host)), int(port)), timeout=5) as sock:
+        for index, (start, count) in enumerate(ranges):
+            try:
+                if modbus:
+                    row = read_modbus(sock, index + 1, start, count, addresses[index])
+                else:
+                    row = read_devices(sock, start, count)
+            except (OSError, ValueError) as error:
+                raise ValueError(f"{start} - {error}") from error
+            values[str(start)] = row[0]
+            values.update((str(Operand(start.kind, i)), v) for i, v in enumerate(row[1:], start.value + 1))
+    return values
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Read current FX5 values once. No writes or stored history. Read up to 64 points in sequence.")
+    protocol = parser.add_mutually_exclusive_group(required=True)
+    protocol.add_argument("--modbus", metavar="IPv4:port", help="Modbus TCP, FX5 dedicated mapping, unit 1. Check the PLC mapping first.")
+    protocol.add_argument("--slmp", metavar="IPv4:port", help="SLMP TCP, binary 3E. Use a configured SLMP port.")
+    parser.add_argument("devices", nargs="+", help=r"Examples: D50:DINT D74-D75 M105-M106 SD0 or SLMP 'U1\G3117'")
+    args = parser.parse_args()
+    endpoint = args.modbus if args.modbus is not None else args.slmp
+    modbus = args.modbus is not None
+    result = {"kind": "snapshot", "protocol": "modbus" if modbus else "slmp", "endpoint": endpoint}
+    try:
+        values = snapshot(endpoint, modbus, args.devices)
+    except (OSError, ValueError) as error:
+        print(json.dumps(dict(result, status="error", error=str(error)), ensure_ascii=False))
+        return 1
+    timestamp = datetime.now().astimezone().isoformat(timespec="milliseconds")
+    print(json.dumps(dict(result, status="ok", read_at=timestamp, values=values)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

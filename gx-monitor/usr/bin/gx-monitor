@@ -16,15 +16,11 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 
-from gxst import Operand, device
+import gxread
+from gxread import DEVICES, DInt, PLCError, read_devices, read_model, read_response, width
+from gxst import Operand
 from gxstudio import ReviewWindow, Workspace
 from gxparams import AXIS_SPEEDS, ParameterWindow
-
-
-# SLMP 3E, local station, CPU module, four-second monitoring timer.
-REQUEST = bytes.fromhex("50 00 00 FF FF 03 00")
-RESPONSE = bytes.fromhex("D0 00 00 FF FF 03 00")
-DEVICES = {"X": 0x9C, "Y": 0x9D, "M": 0x90, "SM": 0x91, "L": 0x92, "B": 0xA0, "SB": 0xA1, "D": 0xA8, "SD": 0xA9, "R": 0xAF, "W": 0xB4, "SW": 0xB5, "TC": 0xC0, "TS": 0xC1, "TN": 0xC2, "CC": 0xC3, "CS": 0xC4, "CN": 0xC5, "STC": 0xC6, "STS": 0xC7, "STN": 0xC8}
 
 
 # FX5 SLMP manual, model codes and FX5U default D/M allocations.
@@ -33,31 +29,15 @@ FX5U_MODELS = {
     for size, offset in ((32, 1), (64, 3), (80, 4))
     for suffix, code in (("MR/ES", 0x4A20), ("MT/ES", 0x4A28), ("MT/ESS", 0x4A30), ("MR/DS", 0x4A40), ("MT/DS", 0x4A48), ("MT/DSS", 0x4A50))
 }
-WRITE_LIMITS = {"D": 8000, "M": 7680}
-
-
-class DInt(Operand):
-    def __str__(self):
-        return f"{self.kind}{self.value}:DINT"
+WRITE_LIMITS = {"D": gxread.D_WORDS, "M": 7680}
 
 
 def watch_device(text):
-    if not text.endswith(":DINT"):
-        return device(text)
-    start = device(text[:-5].strip())
-    if text in AXIS_SPEEDS:
-        return DInt("SD", start.value)
-    if start.kind != "D" or start.value + 1 >= WRITE_LIMITS["D"]:
-        raise ValueError("DINT는 D0~D7998 또는 FX5U 1~4축 최고·바이어스 속도의 시작 주소를 지정하세요.")
-    return DInt("D", start.value)
+    return gxread.watch_device(text, AXIS_SPEEDS)
 
 
-def width(target):
-    return 2 if isinstance(target, DInt) else 1
-
-
-class PLCError(ValueError):
-    pass
+def parse_ranges(text):
+    return gxread.parse_ranges(text, AXIS_SPEEDS)
 
 
 class ChangeConflict(ValueError):
@@ -133,70 +113,6 @@ def write_once(sock, model, change, stop):
     if actual != value:
         raise ChangeConflict(f"{target} 쓰기 응답 정상 · 요청 {show_value(target, value)} · 재조회 불일치 {show_value(target, actual)}")
     return f"{target}  {show_value(target, before)} → {show_value(target, actual)}  ·  재조회 일치"
-
-
-def receive(sock, size):
-    data = bytearray()
-    while len(data) < size:
-        chunk = sock.recv(size - len(data))
-        if not chunk:
-            raise ConnectionError("응답 도중 PLC가 연결을 종료했습니다.")
-        data.extend(chunk)
-    return data
-
-
-def read_response(sock, request, expected):
-    sock.sendall(REQUEST + struct.pack("<HH", 2 + len(request), 16) + request)
-    header = receive(sock, 9)
-    length = int.from_bytes(header[7:], "little")
-    if header[:7] != RESPONSE or length < 2:
-        raise ValueError("SLMP 3E 바이너리 응답이 아닙니다. 포트와 통신 설정을 확인하세요.")
-    end_code = int.from_bytes(receive(sock, 2), "little")
-    if end_code:
-        raise PLCError(f"PLC 종료 코드 0x{end_code:04X}")
-    if length != expected + 2:
-        raise ValueError(f"응답 데이터 길이 오류 (예상 {expected}, 수신 헤더 {length - 2} 바이트)")
-    return receive(sock, expected)
-
-
-def read_model(sock):
-    data = read_response(sock, bytes.fromhex("01 01 00 00"), 18)
-    name = data[:16].decode("ascii").rstrip(" ")
-    if not name.startswith("FX5") or not name.isprintable():
-        raise ValueError(f"iQ-F FX5 모델을 확인할 수 없습니다. 응답 {name!r}")
-    return f"{name} (0x{int.from_bytes(data[16:], 'little'):04X})"
-
-
-def read_devices(sock, target, count):
-    kind, start, bit = target.kind, target.value, target.bit
-    request = struct.pack("<HH3sBH", 0x0401, int(bit), start.to_bytes(3, "little"), DEVICES[kind], count)
-    if not bit:
-        fmt = "<i" if isinstance(target, DInt) else f"<{count}H"
-        return struct.unpack(fmt, read_response(sock, request, count * 2))
-    data = read_response(sock, request, (count + 1) // 2)
-    bits = [bit for byte in data for bit in (byte >> 4, byte & 15)]
-    if any(bit > 1 for bit in bits) or any(bits[count:]):
-        raise ValueError(f"잘못된 {kind} 비트 응답입니다.")
-    return bits[:count]
-
-
-def parse_ranges(text):
-    ranges = []
-    total = 0
-    for item in text.upper().split(","):
-        first, sep, last = item.partition("-")
-        start = device(first.strip()) if sep else watch_device(first.strip())
-        end = device(last.strip()) if sep else start
-        if start.kind != end.kind or not start.value <= end.value < 1 << 24:
-            raise ValueError(f"잘못된 주소 범위 {item!r} (예: D100-D103, M0, X7-X10)")
-        count = end.value - start.value + width(start)
-        if any(other.kind == start.kind and other.value < start.value + count and start.value < other.value + length for other, length in ranges):
-            raise ValueError(f"중복된 모니터 주소가 있습니다. {item.strip()}")
-        total += count
-        if total > 64:
-            raise ValueError("한 번에 최대 64점을 읽을 수 있습니다.")
-        ranges.append((start, count))
-    return ranges
 
 
 class DeviceTable(Gtk.Box):
